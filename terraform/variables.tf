@@ -42,3 +42,32 @@ variable "backup_retention_days" {
   type    = number
   default = 30
 }
+
+variable "allow_paid_apply" {
+  type        = bool
+  description = "Explicit approval to create billable AWS resources after reviewing cost and current Learner Lab credit."
+  default     = false
+}
+
+variable "estimated_monthly_usd" {
+  type        = number
+  description = "Lower-bound monthly estimate for the always-on topology; update only with a documented pricing calculation."
+  default     = 134.56
+}
+
+variable "enable_cloud_budget" {
+  type        = bool
+  description = "Disable in AWS Academy Learner Lab, which uses its own spend counter."
+  default     = false
+}
+
+variable "budget_email" {
+  type    = string
+  default = ""
+}
+
+variable "tls_certificate_arn" {
+  type        = string
+  description = "Imported ACM certificate ARN; keep empty until an ACM certificate is available."
+  default     = ""
+}

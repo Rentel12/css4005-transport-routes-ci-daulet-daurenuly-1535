@@ -88,3 +88,14 @@ def test_secrets_from_files(tmp_path, monkeypatch):
     assert s.secret_key == GOOD_KEY
     assert s.db_url == "postgresql+psycopg://app_rw:p%40ss%2Fword@db:5432/campus"
     assert s.db_engine == "postgresql"
+
+
+def test_mysql_url_from_db_host_and_password(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", GOOD_KEY)
+    monkeypatch.delenv("DB_URL", raising=False)
+    monkeypatch.setenv("DB_HOST", "10.184.32.10")
+    monkeypatch.setenv("DB_USER", "app_rw")
+    monkeypatch.setenv("DB_NAME", "campus")
+    monkeypatch.setenv("DB_PASSWORD", "p@ss/word")
+    settings = load_settings()
+    assert settings.db_url == "mysql+pymysql://app_rw:p%40ss%2Fword@10.184.32.10:3306/campus"

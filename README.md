@@ -14,7 +14,15 @@ CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
 - Budget: USD 40/month
 - ClickHouse: not required
 
+## Audit status
+
+This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The latest local verification passed 23 tests, Python lint/format, Terraform format/validation, and YAML/shell syntax checks. No current AWS credentials or session were available to verify cloud resources.
+
+The lower-bound always-on estimate is USD 134.56/month, above the USD 40 variant cap. Terraform `allow_paid_apply` defaults to `false`, and its budget gate rejects the current estimate even if explicitly enabled. Do not apply this topology until a compliant design and current Learner Lab credit/spend have been confirmed. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
+
 ## Architecture
+
+Planned topology (cloud deployment not currently verified):
 
 ```mermaid
 flowchart LR
@@ -39,6 +47,7 @@ flowchart LR
 - `scripts/`: k3s bootstrap, MySQL initialization, backup and drill runbooks
 - `.github/workflows/ci.yml`: lint, test, secret scan, Terraform validation, image scan and deploy
 - `REPORT.md`: graded report and evidence map
+- `scripts/demo-defense.md`: safe recording steps and oral-defense rehearsal
 
 ## Deploy locally
 
@@ -62,17 +71,15 @@ kubectl apply --dry-run=client -k deploy/kubernetes
 
 ## Deploy AWS
 
-Learner Lab temporary credentials must be exported in the shell where Terraform runs.
+**Do not run `terraform apply` with the current estimate:** it exceeds the $40 cap and the safety gate will block it. First confirm current Learner Lab credits/spend and redesign to a compliant topology. Never paste temporary credentials into source code, command history, logs, or chat; use the approved AWS credential/session mechanism.
 
 ```bash
-export AWS_ACCESS_KEY_ID=...
-export AWS_SECRET_ACCESS_KEY=...
-export AWS_SESSION_TOKEN=...
 terraform -chdir=terraform init
-terraform -chdir=terraform apply
+terraform -chdir=terraform fmt -check -recursive
+terraform -chdir=terraform validate
 ```
 
-The supplied Terraform uses `LabInstanceProfile` and SSM SecureString fallback because IAM role creation is disabled in the Learner Lab.
+The supplied Terraform uses `LabInstanceProfile` and SSM SecureString because IAM role creation may be disabled in the Learner Lab. S3 bucket setup avoids Object Lock APIs; scheduled EBS snapshots are the DLM alternative. These fallbacks still require permission checks in the active lab.
 
 ## Security and operations
 
@@ -83,7 +90,9 @@ The supplied Terraform uses `LabInstanceProfile` and SSM SecureString fallback b
 - S3 bucket blocks public access, is versioned, encrypted and lifecycle-managed
 - EBS disks are encrypted; snapshot retention is 30 days
 - DB logical backups are uploaded to S3 on a schedule
-- RPO: 1 hour; RTO: 1 hour
+- RPO target: 1 hour; RTO target: 1 hour; neither has been measured in a live restore/failover drill
+- Trivy uses `aquasecurity/trivy-action@v0.36.0`; successful GitHub Actions execution is pending
+- Gitleaks history/current-file scan: zero findings locally
 
 ## Evidence commands
 

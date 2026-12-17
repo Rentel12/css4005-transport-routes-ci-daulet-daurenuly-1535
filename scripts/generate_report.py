@@ -71,20 +71,28 @@ while index < len(lines):
             rows.append(cells)
         if rows:
             table = Table(rows, repeatRows=1, hAlign="LEFT")
-            table.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D9EAF7")),
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-                ("FONTNAME", (0, 0), (-1, 0), "Arial-Bold"),
-                ("FONTNAME", (0, 1), (-1, -1), "Arial"),
-                ("FONTSIZE", (0, 0), (-1, -1), 7),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ]))
+            table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D9EAF7")),
+                        ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                        ("FONTNAME", (0, 0), (-1, 0), "Arial-Bold"),
+                        ("FONTNAME", (0, 1), (-1, -1), "Arial"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 7),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ]
+                )
+            )
             story.append(table)
             story.append(Spacer(1, 5))
         continue
     if line.startswith("# "):
         story.append(Spacer(1, 4))
-        story.append(Paragraph(inline(line[2:].replace("CSS4005 Final Project Report", "CSS4005 - Transport routes")), styles["Title"]))
+        story.append(
+            Paragraph(
+                inline(line[2:].replace("CSS4005 Final Project Report", "CSS4005 - Transport routes")), styles["Title"]
+            )
+        )
     elif line.startswith("## "):
         story.append(Spacer(1, 7))
         story.append(Paragraph(inline(line[3:]), styles["Heading1"]))

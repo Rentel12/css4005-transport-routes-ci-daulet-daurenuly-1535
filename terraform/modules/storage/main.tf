@@ -1,43 +1,25 @@
 variable "resource_prefix" { type = string }
-variable "backup_retention_days" { type = number }
+variable "aws_region" { type = string }
 
-resource "aws_s3_bucket" "data" {
-  bucket = "${var.resource_prefix}-data"
-  tags   = { Name = "${var.resource_prefix}-bucket" }
-}
-
-resource "aws_s3_bucket_public_access_block" "data" {
-  bucket                  = aws_s3_bucket.data.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_versioning" "data" {
-  bucket = aws_s3_bucket.data.id
-  versioning_configuration { status = "Enabled" }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
-  rule {
-    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
+resource "terraform_data" "data_bucket" {
+  input = {
+    name   = "${var.resource_prefix}-data"
+    region = var.aws_region
   }
-}
 
-resource "aws_s3_bucket_lifecycle_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
-  rule {
-    id     = "attachment-and-backup-retention"
-    status = "Enabled"
-    filter {}
-    transition {
-      days          = 30
-      storage_class = "STANDARD_IA"
-    }
-    expiration { days = var.backup_retention_days }
-    noncurrent_version_expiration { noncurrent_days = var.backup_retention_days }
+  triggers_replace = [
+    var.resource_prefix,
+    var.aws_region,
+    filesha256("${path.root}/../scripts/manage_s3_bucket.py"),
+  ]
+
+  provisioner "local-exec" {
+    command = "python ../scripts/manage_s3_bucket.py ensure ${self.input.name} ${self.input.region}"
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = "python ../scripts/manage_s3_bucket.py destroy-if-empty ${self.input.name} ${self.input.region}"
   }
 }
 
@@ -46,7 +28,8 @@ resource "aws_ecr_repository" "app" {
   image_tag_mutability = "IMMUTABLE"
   image_scanning_configuration { scan_on_push = true }
   encryption_configuration { encryption_type = "AES256" }
+  tags = { Name = "${var.resource_prefix}-app" }
 }
 
-output "bucket_name" { value = aws_s3_bucket.data.bucket }
+output "bucket_name" { value = terraform_data.data_bucket.input.name }
 output "ecr_url" { value = aws_ecr_repository.app.repository_url }

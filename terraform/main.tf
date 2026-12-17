@@ -10,17 +10,31 @@ data "aws_iam_instance_profile" "lab" {
   name = "LabInstanceProfile"
 }
 
+resource "terraform_data" "budget_gate" {
+  input = {
+    allow_paid_apply      = var.allow_paid_apply
+    estimated_monthly_usd = var.estimated_monthly_usd
+    monthly_budget_usd    = var.monthly_budget_usd
+  }
+
+  provisioner "local-exec" {
+    command = "python ../scripts/check_budget.py ${var.allow_paid_apply} ${var.estimated_monthly_usd} ${var.monthly_budget_usd}"
+  }
+}
+
 module "network" {
   source          = "./modules/network"
   resource_prefix = var.resource_prefix
   vpc_cidr        = var.vpc_cidr
   azs             = slice(data.aws_availability_zones.available.names, 0, 2)
+  depends_on      = [terraform_data.budget_gate]
 }
 
 module "storage" {
-  source                = "./modules/storage"
-  resource_prefix       = var.resource_prefix
-  backup_retention_days = var.backup_retention_days
+  source          = "./modules/storage"
+  resource_prefix = var.resource_prefix
+  aws_region      = var.aws_region
+  depends_on      = [terraform_data.budget_gate]
 }
 
 module "security" {
@@ -30,6 +44,7 @@ module "security" {
   public_subnet_cidrs = ["10.184.0.0/24", "10.184.1.0/24"]
   app_subnet_cidrs    = ["10.184.16.0/24", "10.184.17.0/24"]
   db_subnet_cidrs     = ["10.184.32.0/24", "10.184.33.0/24"]
+  depends_on          = [terraform_data.budget_gate]
 }
 
 module "cluster" {
@@ -41,28 +56,32 @@ module "cluster" {
   app_sg_id                 = module.security.app_sg_id
   lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
   azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
+  depends_on                = [terraform_data.budget_gate]
 }
 
 module "database" {
   source                    = "./modules/database"
   resource_prefix           = var.resource_prefix
+  aws_region                = var.aws_region
   ami_id                    = data.aws_ssm_parameter.ubuntu_ami.value
   instance_type             = var.db_instance_type
   subnet_ids                = module.network.db_subnet_ids
   db_sg_id                  = module.security.db_sg_id
   lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
   azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
-  bucket_name               = module.storage.bucket_name
   backup_retention_days     = var.backup_retention_days
+  depends_on                = [terraform_data.budget_gate]
 }
 
 module "loadbalancer" {
-  source            = "./modules/loadbalancer"
-  resource_prefix   = var.resource_prefix
-  vpc_id            = module.network.vpc_id
-  public_subnet_ids = module.network.public_subnet_ids
-  lb_sg_id          = module.security.lb_sg_id
-  node_instance_ids = module.cluster.instance_ids
+  source              = "./modules/loadbalancer"
+  resource_prefix     = var.resource_prefix
+  vpc_id              = module.network.vpc_id
+  public_subnet_ids   = module.network.public_subnet_ids
+  lb_sg_id            = module.security.lb_sg_id
+  node_instance_ids   = module.cluster.instance_ids
+  tls_certificate_arn = var.tls_certificate_arn
+  depends_on          = [terraform_data.budget_gate]
 }
 
 module "monitoring" {
@@ -73,12 +92,16 @@ module "monitoring" {
   cluster_instance_ids = module.cluster.instance_ids
   lb_arn_suffix        = module.loadbalancer.lb_arn_suffix
   tg_arn_suffix        = module.loadbalancer.tg_arn_suffix
+  depends_on           = [terraform_data.budget_gate]
 }
 
 module "budget" {
-  source             = "./modules/budget"
-  resource_prefix    = var.resource_prefix
-  monthly_budget_usd = var.monthly_budget_usd
+  source              = "./modules/budget"
+  resource_prefix     = var.resource_prefix
+  monthly_budget_usd  = var.monthly_budget_usd
+  enable_cloud_budget = var.enable_cloud_budget
+  notification_email  = var.budget_email
+  depends_on          = [terraform_data.budget_gate]
 }
 
 output "alb_dns_name" { value = module.loadbalancer.dns_name }

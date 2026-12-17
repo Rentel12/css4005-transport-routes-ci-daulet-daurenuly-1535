@@ -37,8 +37,9 @@ resource "aws_instance" "k3s" {
   EOF
 
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
   }
 
   tags = { Name = "${var.resource_prefix}-k3s-node-${count.index + 1}", Role = "k3s" }

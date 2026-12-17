@@ -57,6 +57,14 @@ def load_settings() -> Settings:
         )
 
     db_url = env("DB_URL") or ""
+    if not db_url and env("DB_HOST"):
+        password = env("DB_PASSWORD")
+        if not password:
+            raise ConfigError("DB_PASSWORD(_FILE) is required when DB_HOST is set")
+        username = quote(env("DB_USER", "app_rw") or "app_rw", safe="")
+        database = quote(env("DB_NAME", "campus") or "campus", safe="")
+        host = env("DB_HOST")
+        db_url = f"mysql+pymysql://{username}:{quote(password, safe='')}@{host}:3306/{database}"
     if not db_url:
         raise ConfigError("DB_URL is required, e.g. postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus")
     if "${DB_PASSWORD}" in db_url:

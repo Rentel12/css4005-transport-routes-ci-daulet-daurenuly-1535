@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloudwatch-agent
+  namespace: transport-routes
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  namespace: transport-routes
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush                     5
+        Log_Level                 info
+        Parsers_File              parsers.conf
+        HTTP_Server               On
+        HTTP_Listen               0.0.0.0
+        HTTP_Port                 2020
+
+    [INPUT]
+        Name                      tail
+        Path                      /var/log/containers/*.log
+        Parser                    cri
+        Tag                       kube.*
+        DB                        /var/log/flb_kube.db
+        Mem_Buf_Limit             10MB
+        Skip_Long_Lines           On
+        Read_from_Head            Off
+
+    [FILTER]
+        Name                      kubernetes
+        Match                     kube.*
+        Kube_URL                  https://kubernetes.default.svc:443
+        Merge_Log                 On
+        Keep_Log                  Off
+        Labels                    Off
+        Annotations               Off
+
+    [OUTPUT]
+        Name                      cloudwatch_logs
+        Match                     kube.*
+        region                    us-east-1
+        log_group_name            /ci-daulet-daurenuly-1535/kubernetes/app
+        log_stream_prefix         ${HOST_NAME}-
+        auto_create_group         Off
+        log_retention_days        30
+
+  parsers.conf: |
+    [PARSER]
+        Name                      cri
+        Format                    regex
+        Regex                     ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[FP]) (?<log>.*)$
+        Time_Key                  time
+        Time_Format               %Y-%m-%dT%H:%M:%S.%L%z
+        Time_Keep                 On
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: transport-routes
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      serviceAccountName: cloudwatch-agent
+      containers:
+        - name: fluent-bit
+          image: public.ecr.aws/aws-observability/aws-for-fluent-bit:2.32.1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: HOST_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - containerPort: 2020
+              name: metrics
+          volumeMounts:
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            - name: config
+              mountPath: /fluent-bit/etc
+              readOnly: true
+      volumes:
+        - name: varlog
+          hostPath:
+            path: /var/log
+        - name: config
+          configMap:
+            name: fluent-bit-config

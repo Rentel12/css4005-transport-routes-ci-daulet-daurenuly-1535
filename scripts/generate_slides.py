@@ -3,7 +3,6 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "PRESENTATION.pptx"
 
@@ -12,14 +11,104 @@ prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 
 slides = [
-    ("Transport routes\nCSS4005 Final Cloud Infrastructure Project", ["Daurenuly Daulet", "S23068962", "AWS Learner Lab", "Prefix: ci-daulet-daurenuly-1535"]),
-    ("Personal variant", ["VPC: 10.184.0.0/16", "MySQL self-hosted", "k3s fixed 3 nodes", "HPA 50%", "RPO 1 h / RTO 1 h", "Budget 40 USD", "CPU 70% / 5xx 20/min"]),
-    ("Architecture", ["ALB across 2 public subnets", "3 k3s nodes in private app subnets", "MySQL primary and replica in db subnets", "S3 private versioned bucket", "SSM, ECR, CloudWatch and GitHub Actions"]),
-    ("Networking and security", ["Public ingress only at ALB", "Security-group chaining", "DB network ACL and 3306 only", "No public SSH", "SSM Session Manager", "Encrypted EBS and S3"]),
-    ("Kubernetes", ["3 replicas", "Non-root UID 10001", "Requests and limits", "/healthz and /readyz", "Topology spread", "HPA 50%", "Rolling update and rollback"]),
-    ("Database and backups", ["MySQL 8.4 primary + replica", "Separate encrypted EBS data disks", "Hourly snapshots, 30-day retention", "Logical mysqldump to S3", "12-character app/db policy", "No symbol requirement"]),
-    ("CI/CD and monitoring", ["lint + tests", "gitleaks", "Terraform fmt/validate", "Trivy IaC/image", "immutable SHA image", "rolling deploy", "CPU and 5xx alerts"]),
-    ("Drills and cost", ["Pod kill / node drain", "Zone-failure rescheduling", "DB failover and restore timing", "One NAT Gateway", "fixed k3s nodes", "teardown after grading"]),
+    (
+        "Transport routes\nCSS4005 Final Cloud Infrastructure Project",
+        ["Daurenuly Daulet", "S23068962", "AWS Learner Lab", "Prefix: ci-daulet-daurenuly-1535"],
+    ),
+    (
+        "Personal variant",
+        [
+            "VPC: 10.184.0.0/16",
+            "MySQL self-hosted",
+            "k3s fixed 3 nodes",
+            "HPA 50%",
+            "RPO 1 h / RTO 1 h",
+            "Budget 40 USD",
+            "CPU 70% / 5xx 20/min",
+        ],
+    ),
+    (
+        "Architecture",
+        [
+            "ALB across 2 public subnets",
+            "3 k3s nodes in private app subnets",
+            "MySQL primary and replica in db subnets",
+            "S3 private versioned bucket",
+            "SSM, ECR, CloudWatch and GitHub Actions",
+        ],
+    ),
+    (
+        "Networking and security",
+        [
+            "Public ingress only at ALB",
+            "Security-group chaining",
+            "DB network ACL and 3306 only",
+            "No public SSH",
+            "SSM Session Manager",
+            "Encrypted EBS and S3",
+        ],
+    ),
+    (
+        "Kubernetes",
+        [
+            "3 replicas",
+            "Non-root UID 10001",
+            "Requests and limits",
+            "/healthz and /readyz",
+            "Topology spread",
+            "HPA 50%",
+            "Rolling update and rollback",
+        ],
+    ),
+    (
+        "Database and backups",
+        [
+            "MySQL primary + read-only replica configured",
+            "Separate encrypted EBS data disks",
+            "Hourly snapshot + logical backup fallback configured",
+            "30-day retention configured",
+            "12-character app/db policy",
+            "No symbol requirement",
+            "No live replication/restore test",
+        ],
+    ),
+    (
+        "CI/CD and monitoring",
+        [
+            "lint + tests",
+            "gitleaks",
+            "Terraform fmt/validate",
+            "Trivy ref corrected; new run pending",
+            "immutable SHA image",
+            "deployment opt-in; not run",
+            "alarms/log shipping configured, not tested",
+        ],
+    ),
+    (
+        "Audit status and cost",
+        [
+            "Local tests: 23 passed",
+            "Steady-load tool ready; not run",
+            "RPO / RTO: not measured",
+            "Lower-bound estimate: $134.56/month",
+            "Variant cap: $40/month",
+            "Terraform apply blocked by budget gate",
+            "No current AWS spend/inventory access",
+            "Cloud demo/video not recorded",
+        ],
+    ),
+    (
+        "Next evidence required",
+        [
+            "New successful GitHub Actions run",
+            "Budget-compliant approved deployment",
+            "3-node k3s, ALB, HPA checks",
+            "MySQL replication + restore/failover",
+            "HTTPS, alerts, and CloudWatch logs",
+            "Measured RPO/RTO and steady load",
+            "Current bill and teardown inventory",
+        ],
+    ),
 ]
 
 for title, bullets in slides:

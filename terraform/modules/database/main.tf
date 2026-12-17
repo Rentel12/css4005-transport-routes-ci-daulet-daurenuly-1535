@@ -5,34 +5,49 @@ terraform {
 }
 
 variable "resource_prefix" { type = string }
+variable "aws_region" { type = string }
 variable "ami_id" { type = string }
 variable "instance_type" { type = string }
 variable "subnet_ids" { type = list(string) }
 variable "db_sg_id" { type = string }
 variable "lab_instance_profile_name" { type = string }
 variable "azs" { type = list(string) }
-variable "bucket_name" { type = string }
 variable "backup_retention_days" { type = number }
 
 resource "random_password" "mysql_admin" {
-  length  = 20
-  special = false
+  length      = 20
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 resource "random_password" "mysql_rw" {
-  length  = 20
-  special = false
+  length      = 20
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 resource "random_password" "mysql_ro" {
-  length  = 20
-  special = false
+  length      = 20
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 resource "random_password" "mysql_repl" {
-  length  = 20
-  special = false
+  length      = 20
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 resource "random_password" "secret_key" {
-  length  = 48
-  special = false
+  length      = 48
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 
 resource "aws_ssm_parameter" "mysql_admin" {
@@ -71,16 +86,9 @@ resource "aws_ssm_parameter" "secret_key" {
 }
 
 locals {
-  db_user_data = <<-EOF
-    #!/bin/bash
-    set -euo pipefail
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update
-    apt-get upgrade -y
-    apt-get install -y mysql-server mysql-client awscli unzip unattended-upgrades amazon-ssm-agent
-    systemctl enable --now unattended-upgrades amazon-ssm-agent
-    snap start amazon-ssm-agent 2>/dev/null || true
-  EOF
+  mysql_bootstrap = file("${path.root}/../scripts/mysql-bootstrap.sh")
+  backup_script   = file("${path.root}/../scripts/logical-backup.sh")
+  snapshot_script = file("${path.root}/../scripts/snapshot_db_volume.py")
 }
 
 resource "aws_instance" "mysql" {
@@ -92,7 +100,23 @@ resource "aws_instance" "mysql" {
   iam_instance_profile        = var.lab_instance_profile_name
   associate_public_ip_address = false
   ebs_optimized               = true
-  user_data                   = local.db_user_data
+  user_data                   = <<-EOF
+    #!/bin/bash
+    export RESOURCE_PREFIX="${var.resource_prefix}"
+    export AWS_REGION="${var.aws_region}"
+    export DB_ROLE="${count.index == 0 ? "primary" : "replica"}"
+    export BACKUP_RETENTION_DAYS="${var.backup_retention_days}"
+    export DB_DATA_VOLUME_NAME="${var.resource_prefix}-mysql-data-${count.index + 1}"
+    install -d -m 700 /usr/local/sbin
+    cat > /usr/local/sbin/transport-routes-logical-backup <<'BACKUP_SCRIPT'
+    ${local.backup_script}
+    BACKUP_SCRIPT
+    cat > /usr/local/sbin/transport-routes-snapshot <<'SNAPSHOT_SCRIPT'
+    ${local.snapshot_script}
+    SNAPSHOT_SCRIPT
+    chmod 700 /usr/local/sbin/transport-routes-logical-backup /usr/local/sbin/transport-routes-snapshot
+    ${local.mysql_bootstrap}
+  EOF
   metadata_options {
     http_endpoint = "enabled"
     http_tokens   = "required"
@@ -121,29 +145,6 @@ resource "aws_volume_attachment" "mysql_data" {
   volume_id   = aws_ebs_volume.mysql_data[count.index].id
   instance_id = aws_instance.mysql[count.index].id
 }
-
-resource "aws_dlm_lifecycle_policy" "mysql_snapshots" {
-  description        = "${var.resource_prefix} MySQL data snapshots"
-  execution_role_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/LabRole"
-  state              = "ENABLED"
-
-  policy_details {
-    resource_types = ["VOLUME"]
-    target_tags    = { Project = var.resource_prefix }
-    schedule {
-      name = "hourly-rpo"
-      create_rule {
-        interval      = 1
-        interval_unit = "HOURS"
-        times         = ["00:00"]
-      }
-      retain_rule { count = var.backup_retention_days }
-      copy_tags = true
-    }
-  }
-}
-
-data "aws_caller_identity" "current" {}
 
 output "primary_private_ip" { value = aws_instance.mysql[0].private_ip }
 output "replica_private_ip" { value = aws_instance.mysql[1].private_ip }

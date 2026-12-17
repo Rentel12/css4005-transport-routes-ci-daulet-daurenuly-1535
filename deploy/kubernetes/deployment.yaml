@@ -44,8 +44,6 @@ spec:
             - secretRef:
                 name: transport-routes-secret
           env:
-            - name: DB_URL
-              value: "mysql+pymysql://app_rw:$(DB_PASSWORD)@mysql-primary.ci-daulet-daurenuly-1535.local:3306/campus"
             - name: BUCKET
               value: "ci-daulet-daurenuly-1535-data"
           resources:
