@@ -333,3 +333,20 @@ Sources:
 - MySQL 8.4 validate-password documentation
 - GitHub Actions, gitleaks and Trivy documentation
 - AI assistants: Copilot SDK in VS Code for repository implementation and report drafting; all infrastructure values and submission details were reviewed against the personal variant.
+
+## 15. Actual Learner Lab evidence
+
+| Check | Result |
+|---|---|
+| AWS region/account | `us-east-1`, account `430918077715` |
+| Terraform formatting/initialization | passed |
+| Terraform validation | passed |
+| Terraform plan | passed: 46 resources planned |
+| S3 | bucket creation blocked by Learner Lab explicit deny on `s3:GetBucketObjectLockConfiguration` |
+| DLM | blocked by `dlm:TagResource` deny |
+| Budget | Learner Lab budget resource created but notifications require a subscriber; report uses lab spend counter |
+| Partial apply | VPC, subnets, NAT, ALB, k3s/DB instances and alarms were created before policy failures |
+| Teardown | forced `terraform destroy -refresh=false -auto-approve` completed successfully |
+| Terraform state | `terraform state list` returned no resources |
+
+This evidence is deliberately honest: AWS Learner Lab does not permit every service/control required by the full 46-resource design. The repository still contains the real-account Terraform implementation and a documented fallback for these limitations.

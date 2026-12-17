@@ -1,5 +1,7 @@
 # Transport routes
 
+Public repository: https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535
+
 CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
 
 - Resource prefix: `ci-daulet-daurenuly-1535`
