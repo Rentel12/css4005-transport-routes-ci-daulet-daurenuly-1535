@@ -2,14 +2,8 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720109477"]
-
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-24.04-amd64-server-*"]
-  }
+data "aws_ssm_parameter" "ubuntu_ami" {
+  name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
 }
 
 data "aws_iam_instance_profile" "lab" {
@@ -41,7 +35,7 @@ module "security" {
 module "cluster" {
   source                    = "./modules/compute_cluster"
   resource_prefix           = var.resource_prefix
-  ami_id                    = data.aws_ami.ubuntu.id
+  ami_id                    = data.aws_ssm_parameter.ubuntu_ami.value
   instance_type             = var.instance_type
   subnet_ids                = module.network.app_subnet_ids
   app_sg_id                 = module.security.app_sg_id
@@ -52,7 +46,7 @@ module "cluster" {
 module "database" {
   source                    = "./modules/database"
   resource_prefix           = var.resource_prefix
-  ami_id                    = data.aws_ami.ubuntu.id
+  ami_id                    = data.aws_ssm_parameter.ubuntu_ami.value
   instance_type             = var.db_instance_type
   subnet_ids                = module.network.db_subnet_ids
   db_sg_id                  = module.security.db_sg_id
