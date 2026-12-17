@@ -45,6 +45,13 @@ class S3Storage:
         except Exception:
             return False
 
+    def presigned_url(self, key: str, expires: int = 300) -> str:
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": key},
+            ExpiresIn=expires,
+        )
+
 
 class GCSStorage:
     def __init__(self, bucket: str):

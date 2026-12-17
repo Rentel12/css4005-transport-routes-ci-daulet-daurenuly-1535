@@ -1,0 +1,94 @@
+data "aws_availability_zones" "available" {
+  state = "available"
+}
+
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-24.04-amd64-server-*"]
+  }
+}
+
+data "aws_iam_instance_profile" "lab" {
+  name = "LabInstanceProfile"
+}
+
+module "network" {
+  source          = "./modules/network"
+  resource_prefix = var.resource_prefix
+  vpc_cidr        = var.vpc_cidr
+  azs             = slice(data.aws_availability_zones.available.names, 0, 2)
+}
+
+module "storage" {
+  source                = "./modules/storage"
+  resource_prefix       = var.resource_prefix
+  backup_retention_days = var.backup_retention_days
+}
+
+module "security" {
+  source              = "./modules/security"
+  resource_prefix     = var.resource_prefix
+  vpc_id              = module.network.vpc_id
+  public_subnet_cidrs = ["10.184.0.0/24", "10.184.1.0/24"]
+  app_subnet_cidrs    = ["10.184.16.0/24", "10.184.17.0/24"]
+  db_subnet_cidrs     = ["10.184.32.0/24", "10.184.33.0/24"]
+}
+
+module "cluster" {
+  source                    = "./modules/compute_cluster"
+  resource_prefix           = var.resource_prefix
+  ami_id                    = data.aws_ami.ubuntu.id
+  instance_type             = var.instance_type
+  subnet_ids                = module.network.app_subnet_ids
+  app_sg_id                 = module.security.app_sg_id
+  lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
+  azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
+}
+
+module "database" {
+  source                    = "./modules/database"
+  resource_prefix           = var.resource_prefix
+  ami_id                    = data.aws_ami.ubuntu.id
+  instance_type             = var.db_instance_type
+  subnet_ids                = module.network.db_subnet_ids
+  db_sg_id                  = module.security.db_sg_id
+  lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
+  azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
+  bucket_name               = module.storage.bucket_name
+  backup_retention_days     = var.backup_retention_days
+}
+
+module "loadbalancer" {
+  source            = "./modules/loadbalancer"
+  resource_prefix   = var.resource_prefix
+  vpc_id            = module.network.vpc_id
+  public_subnet_ids = module.network.public_subnet_ids
+  lb_sg_id          = module.security.lb_sg_id
+  node_instance_ids = module.cluster.instance_ids
+}
+
+module "monitoring" {
+  source               = "./modules/monitoring"
+  resource_prefix      = var.resource_prefix
+  alert_cpu_pct        = var.alert_cpu_pct
+  alert_5xx_per_min    = var.alert_5xx_per_min
+  cluster_instance_ids = module.cluster.instance_ids
+  lb_arn_suffix        = module.loadbalancer.lb_arn_suffix
+  tg_arn_suffix        = module.loadbalancer.tg_arn_suffix
+}
+
+module "budget" {
+  source             = "./modules/budget"
+  resource_prefix    = var.resource_prefix
+  monthly_budget_usd = var.monthly_budget_usd
+}
+
+output "alb_dns_name" { value = module.loadbalancer.dns_name }
+output "ecr_repository_url" { value = module.storage.ecr_url }
+output "bucket_name" { value = module.storage.bucket_name }
+output "mysql_primary_private_ip" { value = module.database.primary_private_ip }
+output "mysql_replica_private_ip" { value = module.database.replica_private_ip }

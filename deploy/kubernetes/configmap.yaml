@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: transport-routes-config
+  namespace: transport-routes
+data:
+  APP_NAME: "Transport routes"
+  APP_OWNER: "Daurenuly Daulet (S23068962)"
+  APP_VERSION: "dev"
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  PASSWORD_MIN_LENGTH: "12"
+  PASSWORD_REQUIRE_SYMBOL: "false"
+  STORAGE_BACKEND: "s3"

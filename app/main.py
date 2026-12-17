@@ -210,9 +210,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers = {"content-disposition": f'attachment; filename="{item.attachment_name}"'}
             return Response(data, media_type=item.attachment_type or "application/octet-stream", headers=headers)
 
+    @app.get("/api/items/{item_id}/attachment-url")
+    def attachment_url(item_id: int):
+        with db.session() as s:
+            item = get_or_404(s, item_id)
+            if not item.attachment_key:
+                raise HTTPException(404, "no attachment")
+            if settings.storage_backend != "s3" or not hasattr(storage, "presigned_url"):
+                raise HTTPException(409, "signed URLs require STORAGE_BACKEND=s3")
+            return {"url": storage.presigned_url(item.attachment_key, expires=300), "expires_seconds": 300}
+
     @app.post("/api/admin/check-password")
     def password_policy(body: PasswordIn):
-        return check_password(body.password, settings.password_min_length)
+        return check_password(body.password, settings.password_min_length, settings.password_require_symbol)
 
     return app
 

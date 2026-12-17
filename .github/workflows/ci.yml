@@ -1,6 +1,4 @@
-# Starting point only: lint + tests. Extending it (build, security scans,
-# push to a registry, deploy, rollback) is part of your project.
-name: ci
+name: transport-routes-ci
 
 on:
   push:
@@ -10,8 +8,12 @@ on:
 permissions:
   contents: read
 
+env:
+  AWS_REGION: us-east-1
+  PREFIX: ci-daulet-daurenuly-1535
+
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +25,54 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
       - run: pytest -q
+      - run: python -c "from app.security import check_password; weak=check_password('password',12,False); strong=check_password('StrongPassword12',12,False); assert not weak['ok'] and strong['ok']"
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform -chdir=terraform fmt -check -recursive
+      - run: terraform -chdir=terraform init -backend=false
+      - run: terraform -chdir=terraform validate
+
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: terraform
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+
+  build-push:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push immutable image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$REGISTRY/${{ env.PREFIX }}-app:${{ github.sha }}"
+          docker build -t "$IMAGE" .
+          trivy image --exit-code 1 --severity CRITICAL "$IMAGE"
+          docker push "$IMAGE"
+      - name: Deploy to k3s
+        env:
+          KUBECONFIG: ${{ secrets.KUBECONFIG }}
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          kubectl apply -k deploy/kubernetes
+          kubectl -n transport-routes set image deployment/transport-routes app="$ECR_REGISTRY/${{ env.PREFIX }}-app:${{ github.sha }}"
+          kubectl -n transport-routes rollout status deployment/transport-routes --timeout=10m
