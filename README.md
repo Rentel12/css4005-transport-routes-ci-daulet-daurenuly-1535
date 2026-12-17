@@ -16,9 +16,9 @@ CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
 
 ## Audit status
 
-This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The latest local verification passed 23 tests, Python lint/format, Terraform format/validation, and YAML/shell syntax checks. No current AWS credentials or session were available to verify cloud resources.
+This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. Local verification passed 23 tests, Python lint/format, Terraform format/validation, and YAML/shell syntax checks. On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; read-only inventory found only the default VPC and internet gateway, with no project resources in the checked services. Terraform plan completed with 62 to add, 0 to change, 0 to destroy; no apply was run.
 
-The lower-bound always-on estimate is USD 134.56/month, above the USD 40 variant cap. Terraform `allow_paid_apply` defaults to `false`, and its budget gate rejects the current estimate even if explicitly enabled. Do not apply this topology until a compliant design and current Learner Lab credit/spend have been confirmed. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
+The lower-bound always-on estimate is USD 134.56/month, above the USD 40 variant cap. Cost Explorer returned near-zero amounts for the current period and the Budgets API returned no budgets; the Learner Lab credit balance is unavailable through these checks. Terraform `allow_paid_apply` defaults to `false`, and its budget gate rejects the current estimate even if explicitly enabled. Do not apply this topology until a compliant design and current Learner Lab credit/spend have been confirmed. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
 
 ## Architecture
 
@@ -91,7 +91,7 @@ The supplied Terraform uses `LabInstanceProfile` and SSM SecureString because IA
 - EBS disks are encrypted; snapshot retention is 30 days
 - DB logical backups are uploaded to S3 on a schedule
 - RPO target: 1 hour; RTO target: 1 hour; neither has been measured in a live restore/failover drill
-- GitHub Actions run #5 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped
+- GitHub Actions run #6 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped
 - Gitleaks history/current-file scan: zero findings locally
 
 ## Evidence commands

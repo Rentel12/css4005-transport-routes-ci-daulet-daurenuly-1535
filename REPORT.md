@@ -15,18 +15,21 @@
 
 ## Current audit status (read first)
 
-This report distinguishes **implemented configuration**, **local checks**, **historical AWS evidence**, and **not tested in AWS**. No AWS credentials or active Learner Lab session were available for this repeat audit. No AWS apply was run, no paid resources were intentionally created, and no new AWS inventory or current billing check was possible. Consequently, this report does not claim that the current account has zero resources or that a full deployment is working.
+This report distinguishes **implemented configuration**, **local checks**, **fresh read-only AWS evidence**, **historical AWS evidence**, and **not tested in AWS**. On 2026-12-18, AWS CLI authentication succeeded in `us-east-1` using the active AWS Academy Learner Lab session. Read-only inventory found only the default VPC and its internet gateway; no project EC2 instances, NAT gateways, EBS volumes, Elastic IPs, snapshots, load balancers, target groups, CloudWatch alarms, prefix-matched S3 buckets, or ECR repositories were found. No Terraform apply ran and no paid resources were intentionally created.
 
-The cost estimate is a lower-bound estimate of **$134.56/month** for the always-on topology, before variable charges, and exceeds the personal **$40/month** cap. The Terraform gate therefore blocks apply by default and continues to block when the estimate exceeds the cap. A full apply, live load test, restore/failover drill, alert firing, centralized log delivery, and actual-spend comparison remain unverified. Do not enable paid apply until the design is brought within budget and current lab credits/spend are reviewed.
+The cost estimate is a lower-bound estimate of **$134.56/month** for the always-on topology, before variable charges, and exceeds the personal **$40/month** cap. Even five `t3.micro` VMs would cost about $37.96/month before the ALB (about $16.43/month), disks, public IPv4, or NAT; this is only a cost illustration, not a safe replacement for the assigned 3-node k3s and MySQL design. No always-on configuration preserving the required components was found that fits $40, so the estimate and Terraform apply gate were not weakened. A full apply, live load test, restore/failover drill, alert firing, centralized log delivery, and post-deployment spend comparison remain unverified.
+
+Cost Explorer returned near-zero net amounts for the current period and no AWS Budget resource was returned. This does not establish available Learner Lab credit or future cost; billing data can lag and the Learner Lab credit counter is not exposed here. Do not enable paid apply unless a budget-compliant design and current lab credit/spend are confirmed.
 
 Gitleaks found no findings in the reachable Git history or current tracked/untracked source files. This scan does not inspect chat history or local ignored Terraform state; any temporary AWS credentials previously disclosed outside the repository must still be rotated.
 
 | Evidence class | Result |
 |---|---|
 | Current local code checks | 23 tests passed; Python lint/format/compile passed; Kubernetes/workflow YAML and shell syntax checked; cost estimator returned $134.56/month |
-| Terraform | Terraform 1.9.8 `fmt -check`, `init -backend=false`, and `validate` passed locally; no AWS plan or apply |
-| GitHub Actions | Run #5 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
-| Learner Lab | No current authenticated AWS checks; prior run evidence is preserved below as historical |
+| Terraform | Terraform 1.9.8 `fmt -check`, `init -backend=false`, and `validate` passed; authenticated read-only plan passed: 62 to add, 0 to change, 0 to destroy; no apply |
+| AWS inventory | CLI identity succeeded; 0 EC2/NAT/EBS/EIP/snapshots/ALB/target groups/alarms and no prefix-matched S3/ECR resources; one default VPC and its IGW |
+| AWS cost | Cost Explorer returned `-$0.0000000006` net for Dec 1–18 (effectively $0.00); Budgets API returned no budgets; Learner Lab credit balance unavailable |
+| GitHub Actions | Run #6 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
 | RPO/RTO, k3s, MySQL, TLS, alarms, logs, steady load | Configuration/runbooks exist; live operation and measurements are not verified |
 
 ## 1. Variant applied
@@ -242,7 +245,7 @@ They are stored in SSM SecureString and fetched at boot/deploy. Kubernetes Secre
 
 ## 9. Containers and CI/CD
 
-The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. Run [#5](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50172232396) passed lint, 23 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
+The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. Run [#6](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50173108652) passed lint, 23 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
 
 Learner Lab credentials are temporary and supplied through GitHub Secrets/AWS CLI. The long-term design is GitHub OIDC to a least-privilege AWS role.
 
@@ -282,14 +285,15 @@ terraform/
     budget/
 ```
 
-State must be protected with an S3/GCS-compatible remote backend outside git. Learner Lab state is not committed. The passing Actions run verified Terraform `fmt -check`, `init -backend=false`, `validate` and Trivy config; no AWS plan/apply was run.
+State must be protected with an S3/GCS-compatible remote backend outside git. Learner Lab state is not committed. GitHub Actions verified Terraform `fmt -check`, `init -backend=false`, `validate` and Trivy config. In the authenticated session, Terraform 1.9.8 `init -backend=false`, `validate` and a read-only `plan` also passed. The final plan was 62 to add, 0 to change, 0 to destroy. An earlier plan exposed a self-referential security-group egress rule; it was corrected to use `self = true`. No apply was run.
 
-After checking the budget, current lab credit and explicit approval (the present estimate exceeds the cap, so the gate will fail), validation-only commands are:
+To reproduce the safe local and read-only checks (they do not create infrastructure):
 
 ```bash
 terraform -chdir=terraform fmt -check -recursive
 terraform -chdir=terraform init -backend=false
 terraform -chdir=terraform validate
+terraform -chdir=terraform plan -input=false
 ```
 
 Do not run `apply` with the current $134.56/month estimate. Record future apply/teardown timings only if an approved compliant deployment is actually performed.
@@ -320,7 +324,7 @@ Well-Architected:
 - Cost optimization: one NAT, fixed nodes, lifecycle to STANDARD_IA and 30-day retention.
 - Sustainability: small EC2 classes and minimum necessary fixed capacity.
 
-The measured-by-script lower-bound estimate is **$134.56/month** for 730 hours: 3 t3.small k3s nodes, 2 t3.micro MySQL nodes, one NAT Gateway, one ALB, three public IPv4 addresses and 170 GB gp3. This excludes ALB LCU, NAT data, snapshots, transfer and taxes. It exceeds the variant cap by $94.56 before variable charges. No actual spend/billing view was available; actual monthly cost is **unknown**. Therefore the design is not budget-compliant as configured and Terraform apply is blocked. Do not claim a cost cap pass.
+The measured-by-script lower-bound estimate is **$134.56/month** for 730 hours: 3 t3.small k3s nodes, 2 t3.micro MySQL nodes, one NAT Gateway, one ALB, three public IPv4 addresses and 170 GB gp3. This excludes ALB LCU, NAT data, snapshots, transfer and taxes. It exceeds the variant cap by $94.56 before variable charges. Current Cost Explorer data was near zero/credit-adjusted and the read-only inventory found no project resources; neither result establishes future deployed cost or available Learner Lab credit. The Learner Lab credit counter was unavailable and the Budgets API returned no budgets. The always-on design is not budget-compliant as configured; Terraform apply remains blocked. Do not claim a cost cap pass.
 
 Cost optimizations:
 1. one NAT instead of two
@@ -331,9 +335,9 @@ Cost optimizations:
 
 ## 14. Reflection and further work
 
-The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected in the repository. The audit also found gaps between planned services and live proof: S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are now configured but remain untested. Budget constraints prevent a safe apply.
+The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected in the repository. The authenticated plan caught a separate self-referential security-group egress rule, also corrected. S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are configured but remain untested. The current inventory is empty of project resources, and the always-on estimate exceeds the cap, so no apply was run.
 
-Next steps: obtain a compliant sub-$40 architecture or an explicit budget exception; check current Learner Lab credits and inventory; run CI; verify IAM/S3/snapshot permissions; deploy only with authorization; execute the k3s, database, restore/failover, load, alarm and log drills; and update evidence with timestamps and measured results. Remote state with locking and real-domain/trusted TLS also remain.
+Next steps: keep apply disabled unless a design that preserves the personal variant is proven to fit under $40; do not silently change the node count or budget. If no such design is feasible, record the deployment as blocked and seek course-owner clarification. Then verify IAM/S3/snapshot permissions and run the k3s, database, restore/failover, load, alarm and log drills only when a compliant deployment is approved. Remote state with locking and real-domain/trusted TLS also remain.
 
 Sources:
 - Course assignment and rubric PDFs
@@ -359,9 +363,9 @@ The following is retained from the earlier deployment attempt and is **not a fre
 | Budget | Learner Lab budget resource created but notifications require a subscriber; report uses lab spend counter |
 | Partial apply | Earlier notes recorded VPC, subnets, NAT, ALB, k3s/DB instances and alarms created before policy failures |
 | Teardown | Earlier notes recorded `terraform destroy -refresh=false -auto-approve` completed |
-| Terraform state | Earlier notes recorded `terraform state list` returned no resources; not rechecked now |
+| Terraform state | Earlier notes recorded `terraform state list` returned no resources; historical only |
 
-The earlier result motivated the boto3 S3 helper (no Object Lock API) and scheduled snapshot fallback (no DLM). Neither fallback has been verified against current Learner Lab permissions. Current resource inventory, current state, current lab credit/spend, full apply, deletion status, RPO/RTO, cluster health, backups, HTTPS, alarms, and centralized log delivery are all **not verified**.
+The earlier result motivated the boto3 S3 helper (no Object Lock API) and scheduled snapshot fallback (no DLM). Neither fallback has been verified against current Learner Lab permissions. The fresh read-only inventory found no project resources and the authenticated Terraform plan showed 62 resources to add. Current Learner Lab credit balance, full apply, RPO/RTO, cluster health, backups, HTTPS, alarms, and centralized log delivery are **not verified**.
 
 ## 16. Audit evidence to collect before submission
 
@@ -369,8 +373,9 @@ Do not fill this table with expected values. Add captured output and timestamps 
 
 | Requirement | Evidence required | Current result |
 |---|---|---|
-| CI | [GitHub Actions run #5](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50172232396) | verify + container-scan passed; ECR/deploy skipped |
-| Terraform apply | full apply log and resource inventory | not run; blocked by cost gate |
+| CI | [GitHub Actions run #6](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50173108652) | verify + container-scan passed; ECR/deploy skipped |
+| Terraform plan | `init`, `validate`, authenticated plan | 62 to add, 0 to change, 0 to destroy |
+| Terraform apply | full apply log and post-apply inventory | not run; estimate exceeds cap and budget gate remains closed |
 | 3-node k3s / ALB / HPA | `kubectl get nodes`, pods, HPA; ALB target health and `/readyz` | not tested |
 | MySQL | primary/replica status, password policy and test write/read | not tested |
 | Backup/restore | S3 object times, snapshot IDs, restored DB content and durations | not tested |
@@ -378,7 +383,7 @@ Do not fill this table with expected values. Add captured output and timestamps 
 | HTTPS | certificate ARN, listener config, HTTPS response/browser warning | not tested |
 | Steady load | tool-generated CSV/JSON/SVG and pod/HPA samples | not run |
 | Alerts/logs | four alarm transitions and CloudWatch log query output | not tested |
-| Budget | Learner Lab spend/credit and post-deploy billing estimate | unavailable |
+| Budget | Learner Lab credit balance and post-deploy billing estimate | Cost Explorer near zero now; credit balance unavailable; no AWS Budget returned |
 | Git history | Gitleaks history and current tracked/untracked-file scans | clean (0 findings); CI Gitleaks passed |
 | Cleanup | AWS inventory after teardown and Terraform state list | not rechecked |
 
@@ -398,10 +403,10 @@ The public course rubric assigns 20 points to the report (R1–R12), 8 to presen
 | R6 Storage (1) | S3 helper, lifecycle/versioning/encryption, signed URLs, DB disks and snapshot fallback configured | Learner Lab permissions and backup evidence missing |
 | R7 Self-hosted DB (3) | MySQL primary/replica bootstrap, three application/replication roles, password policy and backups configured | Role denial tests, replication, restore, failover, RPO/RTO not demonstrated |
 | R8 IAM/secrets (2) | Existing LabInstanceProfile and SSM design documented; no secrets in application manifests | IAM permissions not checked; remote/locked Terraform state not configured |
-| R9 Containers/CI/CD (1) | GitHub run #5 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
-| R10 Security (1) | GitHub run #5 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
+| R9 Containers/CI/CD (1) | GitHub run #6 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
+| R10 Security (1) | GitHub run #6 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
 | R11 IaC (1) | Terraform modules and fmt/validate; apply is budget-gated | No protected remote state or timed destroy/apply |
-| R12 Monitoring/HA/cost (1) | CPU/5xx/unhealthy/p95 alarms, ALB dashboard, log shipper and cost estimator configured | Alarm transitions, log query, zone drill, actual spend, budget alert and teardown proof unavailable |
+| R12 Monitoring/HA/cost (1) | CPU/5xx/unhealthy/p95 alarms, ALB dashboard, log shipper and cost estimator configured | Cost Explorer near zero; Lab credit unavailable; alarm transitions, log query, zone drill, post-deploy billing and teardown proof unavailable |
 | Presentation/demo (8) | Updated slides and a ≤10-minute recording/runbook outline | No cloud demo/video; presentation should disclose unverified items |
 | Oral defense (12) | Demo-defense prompts and file/decision explanations provided | Must be rehearsed by student; no defense result can be claimed |
 

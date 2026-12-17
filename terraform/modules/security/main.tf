@@ -52,10 +52,10 @@ resource "aws_security_group" "app" {
     self      = true
   }
   egress {
-    from_port       = 0
-    to_port         = 0
-    protocol        = "-1"
-    security_groups = [aws_security_group.app.id]
+    from_port = 0
+    to_port   = 0
+    protocol  = "-1"
+    self      = true
   }
   egress {
     from_port   = 80
@@ -89,10 +89,10 @@ resource "aws_security_group" "db" {
     self      = true
   }
   egress {
-    from_port       = 3306
-    to_port         = 3306
-    protocol        = "tcp"
-    security_groups = [aws_security_group.db.id]
+    from_port = 3306
+    to_port   = 3306
+    protocol  = "tcp"
+    self      = true
   }
   egress {
     from_port   = 80
