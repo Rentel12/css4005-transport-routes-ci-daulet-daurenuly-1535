@@ -7,6 +7,17 @@
 - Capture only commands that have actually succeeded. Label expected-but-unrun commands as a planned drill.
 - A self-signed TLS certificate encrypts traffic but causes a browser trust warning; state that limitation.
 
+## Temporary AWS deployment cost guard (plan only)
+
+No temporary deployment has been run. The current model is about $0.74 for exactly four billable hours; allow up to six hours total for provisioning, a four-hour demo, and teardown, with a fixed-resource estimate of about $1.19 after conservative hourly rounding. The hourly DB snapshot schedule can leave up to seven snapshots per 20-GB data volume during six hours; the conservative full-volume 30-day snapshot estimate is $14. The known subtotal is about $15.19 before NAT data, ALB LCUs, S3 backups/logs, ECR storage, transfer and taxes.
+
+- The always-on estimate remains $134.56/month. Do not reduce `estimated_monthly_usd` to make the current Terraform gate pass. A separate, explicit ephemeral-run gate must preserve the monthly estimate and cap the run at six hours.
+- Before apply, verify available credit in the AWS Academy Learner Lab portal. The current AWS Budgets API returned no budget, and Cost Explorer is delayed; if the portal balance or spend cannot be checked, do not deploy.
+- Start the six-hour clock at first billable resource creation. Keep the load test modest, avoid large uploads, capture evidence locally, and start teardown early enough to finish before the cutoff.
+- Export CloudWatch logs and any evidence before destroy. If an ECR image was pushed, delete it before repository teardown; the Terraform ECR repository does not enable `force_delete`.
+- Terraform's S3 cleanup helper refuses a bucket with object versions/delete markers. Preserve required backups/logs for 30 days, expect that bucket to remain after the first destroy, retain local Terraform state, then clear expired versions/markers and rerun destroy. Snapshot cron stops with the DB VMs; record snapshot IDs and arrange manual deletion after their 30-day retention.
+- After teardown, verify EC2, NAT, ALB, EIPs, EBS volumes, retained snapshots, S3 versions, ECR and CloudWatch. Recheck billing after the reporting delay.
+
 ## 7-minute demo sequence
 
 1. **0:00–0:45 — variant**: show `REPORT.md` variant table and explain prefix, CIDR, steady traffic, MySQL, fixed k3s, 50% HPA, 1 h RPO/RTO, $40 cap.

@@ -41,4 +41,4 @@ Record `Seconds_Behind_Source`, `Replica_IO_Running`, `Replica_SQL_Running` and 
 
 ## Restore and failover result
 
-Not executed in the current audited environment: no active cluster and no valid AWS session were available for the repeat audit. Do not substitute estimates for measured durations.
+Not executed in the current audited environment: the authenticated read-only inventory found no project cluster, and no apply was run. Do not substitute estimates for measured durations.

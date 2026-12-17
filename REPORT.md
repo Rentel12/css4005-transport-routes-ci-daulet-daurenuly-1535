@@ -19,17 +19,20 @@ This report distinguishes **implemented configuration**, **local checks**, **fre
 
 The cost estimate is a lower-bound estimate of **$134.56/month** for the always-on topology, before variable charges, and exceeds the personal **$40/month** cap. Even five `t3.micro` VMs would cost about $37.96/month before the ALB (about $16.43/month), disks, public IPv4, or NAT; this is only a cost illustration, not a safe replacement for the assigned 3-node k3s and MySQL design. No always-on configuration preserving the required components was found that fits $40, so the estimate and Terraform apply gate were not weakened. A full apply, live load test, restore/failover drill, alert firing, centralized log delivery, and post-deployment spend comparison remain unverified.
 
-Cost Explorer returned near-zero net amounts for the current period and no AWS Budget resource was returned. This does not establish available Learner Lab credit or future cost; billing data can lag and the Learner Lab credit counter is not exposed here. Do not enable paid apply unless a budget-compliant design and current lab credit/spend are confirmed.
+A short classroom run is cheaper in the rate model but is **not deployed**: exactly 4 billable hours are about **$0.74** before variable usage. Allowing up to 2 hours for bootstrap and teardown (6 hours total) gives about **$1.19** for the fixed resources when accounting conservatively for partial-hour NAT/ALB billing. The hourly DB snapshot job can leave up to 7 snapshots per 20-GB data volume during that window; at the published $0.05/GB-month snapshot rate, a deliberately conservative full-volume upper estimate is another **$14 for 30 days**. The resulting known subtotal is about **$15.19**, not a guaranteed total: NAT processing/transfer, ALB LCUs, S3 backups/logs, ECR image storage and taxes are additional. Snapshots store used/changed blocks, so their actual size is normally below the full-volume bound.
+
+Cost Explorer returned near-zero net amounts for the current period and no AWS Budget resource was returned. This does not establish available Learner Lab credit or future cost; billing data can lag and the Learner Lab credit counter is not exposed here. Thus a four-hour run appears affordable in the model, but **actual spend below $40 cannot be guaranteed from the available controls**. Do not apply unless the Learner Lab portal confirms sufficient remaining credit and a separate time-boxed cost gate is approved; the existing Terraform gate correctly blocks the $134.56/month always-on estimate.
 
 Gitleaks found no findings in the reachable Git history or current tracked/untracked source files. This scan does not inspect chat history or local ignored Terraform state; any temporary AWS credentials previously disclosed outside the repository must still be rotated.
 
 | Evidence class | Result |
 |---|---|
-| Current local code checks | 23 tests passed; Python lint/format/compile passed; Kubernetes/workflow YAML and shell syntax checked; cost estimator returned $134.56/month |
+| Current local code checks | 23 tests passed; Python lint/format/compile passed; Kubernetes/workflow YAML and shell syntax checked; cost estimator: $134.56/month always-on, $0.74 for 4 billable hours, about $15.19 for a 6-hour window plus snapshot upper estimate |
 | Terraform | Terraform 1.9.8 `fmt -check`, `init -backend=false`, and `validate` passed; authenticated read-only plan passed: 62 to add, 0 to change, 0 to destroy; no apply |
 | AWS inventory | CLI identity succeeded; 0 EC2/NAT/EBS/EIP/snapshots/ALB/target groups/alarms and no prefix-matched S3/ECR resources; one default VPC and its IGW |
 | AWS cost | Cost Explorer returned `-$0.0000000006` net for Dec 1–18 (effectively $0.00); Budgets API returned no budgets; Learner Lab credit balance unavailable |
-| GitHub Actions | Run #6 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
+| Temporary run estimate | 4 billable hours: $0.74 baseline; 6-hour deployment window plus worst-case 30-day snapshots: about $15.19 before variable charges; not deployed |
+| GitHub Actions | Run #7 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
 | RPO/RTO, k3s, MySQL, TLS, alarms, logs, steady load | Configuration/runbooks exist; live operation and measurements are not verified |
 
 ## 1. Variant applied
@@ -245,7 +248,7 @@ They are stored in SSM SecureString and fetched at boot/deploy. Kubernetes Secre
 
 ## 9. Containers and CI/CD
 
-The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. Run [#6](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50173108652) passed lint, 23 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
+The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. Run [#7](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50178921490) passed lint, 23 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
 
 Learner Lab credentials are temporary and supplied through GitHub Secrets/AWS CLI. The long-term design is GitHub OIDC to a least-privilege AWS role.
 
@@ -324,7 +327,17 @@ Well-Architected:
 - Cost optimization: one NAT, fixed nodes, lifecycle to STANDARD_IA and 30-day retention.
 - Sustainability: small EC2 classes and minimum necessary fixed capacity.
 
-The measured-by-script lower-bound estimate is **$134.56/month** for 730 hours: 3 t3.small k3s nodes, 2 t3.micro MySQL nodes, one NAT Gateway, one ALB, three public IPv4 addresses and 170 GB gp3. This excludes ALB LCU, NAT data, snapshots, transfer and taxes. It exceeds the variant cap by $94.56 before variable charges. Current Cost Explorer data was near zero/credit-adjusted and the read-only inventory found no project resources; neither result establishes future deployed cost or available Learner Lab credit. The Learner Lab credit counter was unavailable and the Budgets API returned no budgets. The always-on design is not budget-compliant as configured; Terraform apply remains blocked. Do not claim a cost cap pass.
+The measured-by-script lower-bound estimate is **$134.56/month** for 730 hours: 3 t3.small k3s nodes, 2 t3.micro MySQL nodes, one NAT Gateway, one ALB, three public IPv4 addresses and 170 GB gp3. This excludes ALB LCU, NAT data, snapshots, transfer and taxes. It exceeds the variant cap by $94.56 before variable charges. Current Cost Explorer data was near zero net and the read-only inventory found no project resources; neither result establishes future deployed cost or available Learner Lab credit. The Learner Lab credit counter was unavailable and the Budgets API returned no budgets. The always-on design is not budget-compliant as configured; Terraform apply remains blocked. Do not claim a cost cap pass.
+
+### Temporary classroom deployment estimate and teardown
+
+The estimate script's hourly components are $0.1657/hour for five EC2 instances, NAT, ALB and three public IPv4 addresses. The 170 GB of gp3 is $13.60 per 30-day month, or about $0.01889/hour. This gives $0.74 for exactly four billable hours. AWS bills each partial NAT Gateway-hour and each partial ALB-hour as a full hour, so a four-hour wall-clock run with staggered creation/deletion is budgeted at approximately $0.82 for the fixed services. If the four-hour demo is allowed two additional hours for provisioning and teardown, budget about $1.19 for the fixed services, allowing one extra rounded hour for NAT/ALB/IP billing. EC2 and gp3 billing are time-prorated subject to AWS minimums.
+
+The database bootstrap schedules snapshots hourly at minute 15 for two 20-GB data volumes. A six-hour resource window can cross up to seven snapshot times per volume. EBS snapshots store used blocks and subsequent snapshots are incremental, but a conservative full-volume calculation is 7 × 2 × 20 GB × $0.05/GB-month = **$14 per 30 days**. The fixed-resource plus snapshot planning subtotal is therefore **about $15.19**, before variable charges and S3/ECR/CloudWatch storage. AWS pricing references: [VPC/NAT and public IPv4](https://aws.amazon.com/vpc/pricing/), [Application Load Balancer](https://aws.amazon.com/elasticloadbalancing/pricing/), and [EBS volumes and snapshots](https://aws.amazon.com/ebs/pricing/). This is an estimate, not an actual bill or a hard AWS spending limit.
+
+The current Terraform budget gate checks the monthly estimate and will block apply at $134.56/month. Do not lower that monthly value to make a short run appear compliant. Before any temporary apply, add a separate explicit ephemeral-run gate that preserves the 24/7 estimate, caps the resource lifetime at six hours from first billable creation, and validates a per-run reserve under $40. Confirm available Learner Lab credit in its portal first; Cost Explorer is delayed and the Budgets API returned no budget, so there is no verified AWS-side hard stop. Keep the load test modest, avoid large uploads, record the credit/spend panel before launch and at each checkpoint, and start teardown immediately at the six-hour cutoff or earlier if the portal shows concerning spend. No apply was authorized or performed in this audit.
+
+Teardown is not automatically complete for retention data. The snapshot cron is on the DB VMs, so it stops when Terraform destroys them; snapshots are not Terraform-managed and must be recorded, retained for 30 days, then deleted manually. The versioned S3 bucket's `destroy-if-empty` helper deliberately refuses deletion while object versions/delete markers exist; first save evidence locally, retain required backups/logs for 30 days, then clear expired versions/markers and rerun destroy. If an ECR image was pushed, delete that image before destroying the repository (the repository does not enable `force_delete`). Export any CloudWatch evidence before destroying its log group. Verify EC2, NAT, ALB, EIP, EBS, snapshots, S3 versions, ECR images and CloudWatch resources after teardown, and recheck billing after its reporting delay.
 
 Cost optimizations:
 1. one NAT instead of two
@@ -337,7 +350,7 @@ Cost optimizations:
 
 The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected in the repository. The authenticated plan caught a separate self-referential security-group egress rule, also corrected. S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are configured but remain untested. The current inventory is empty of project resources, and the always-on estimate exceeds the cap, so no apply was run.
 
-Next steps: keep apply disabled unless a design that preserves the personal variant is proven to fit under $40; do not silently change the node count or budget. If no such design is feasible, record the deployment as blocked and seek course-owner clarification. Then verify IAM/S3/snapshot permissions and run the k3s, database, restore/failover, load, alarm and log drills only when a compliant deployment is approved. Remote state with locking and real-domain/trusted TLS also remain.
+Next steps: a short classroom deployment may fit the $40 per-run cap, but first implement the separate ephemeral cost gate and verify Learner Lab credit in the portal; keep the $134.56/month always-on estimate unchanged. Do not silently change the node count or budget. If the run cannot be bounded and monitored, keep apply disabled and seek course-owner clarification. Then verify IAM/S3/snapshot permissions and run the k3s, database, restore/failover, load, alarm and log drills only after explicit apply approval. Remote state with locking and real-domain/trusted TLS also remain.
 
 Sources:
 - Course assignment and rubric PDFs
@@ -373,7 +386,7 @@ Do not fill this table with expected values. Add captured output and timestamps 
 
 | Requirement | Evidence required | Current result |
 |---|---|---|
-| CI | [GitHub Actions run #6](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50173108652) | verify + container-scan passed; ECR/deploy skipped |
+| CI | [GitHub Actions run #7](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50178921490) | verify + container-scan passed; ECR/deploy skipped |
 | Terraform plan | `init`, `validate`, authenticated plan | 62 to add, 0 to change, 0 to destroy |
 | Terraform apply | full apply log and post-apply inventory | not run; estimate exceeds cap and budget gate remains closed |
 | 3-node k3s / ALB / HPA | `kubectl get nodes`, pods, HPA; ALB target health and `/readyz` | not tested |
@@ -403,8 +416,8 @@ The public course rubric assigns 20 points to the report (R1–R12), 8 to presen
 | R6 Storage (1) | S3 helper, lifecycle/versioning/encryption, signed URLs, DB disks and snapshot fallback configured | Learner Lab permissions and backup evidence missing |
 | R7 Self-hosted DB (3) | MySQL primary/replica bootstrap, three application/replication roles, password policy and backups configured | Role denial tests, replication, restore, failover, RPO/RTO not demonstrated |
 | R8 IAM/secrets (2) | Existing LabInstanceProfile and SSM design documented; no secrets in application manifests | IAM permissions not checked; remote/locked Terraform state not configured |
-| R9 Containers/CI/CD (1) | GitHub run #6 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
-| R10 Security (1) | GitHub run #6 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
+| R9 Containers/CI/CD (1) | GitHub run #7 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
+| R10 Security (1) | GitHub run #7 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
 | R11 IaC (1) | Terraform modules and fmt/validate; apply is budget-gated | No protected remote state or timed destroy/apply |
 | R12 Monitoring/HA/cost (1) | CPU/5xx/unhealthy/p95 alarms, ALB dashboard, log shipper and cost estimator configured | Cost Explorer near zero; Lab credit unavailable; alarm transitions, log query, zone drill, post-deploy billing and teardown proof unavailable |
 | Presentation/demo (8) | Updated slides and a ≤10-minute recording/runbook outline | No cloud demo/video; presentation should disclose unverified items |
