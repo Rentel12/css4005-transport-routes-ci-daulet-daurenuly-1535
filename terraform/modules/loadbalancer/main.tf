@@ -1,9 +1,28 @@
 variable "resource_prefix" { type = string }
+variable "access_logs_bucket" { type = string }
 variable "vpc_id" { type = string }
 variable "public_subnet_ids" { type = list(string) }
 variable "lb_sg_id" { type = string }
 variable "node_instance_ids" { type = list(string) }
 variable "tls_certificate_arn" { type = string }
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket_policy" "alb_access_logs" {
+  bucket = var.access_logs_bucket
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "logdelivery.elasticloadbalancing.amazonaws.com" }
+      Action    = "s3:PutObject"
+      Resource  = "arn:aws:s3:::${var.access_logs_bucket}/alb-logs/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+      }
+    }]
+  })
+}
 
 resource "aws_lb" "app" {
   name               = "${var.resource_prefix}-alb"
@@ -11,7 +30,13 @@ resource "aws_lb" "app" {
   load_balancer_type = "application"
   security_groups    = [var.lb_sg_id]
   subnets            = var.public_subnet_ids
-  tags               = { Name = "${var.resource_prefix}-alb" }
+  access_logs {
+    bucket  = var.access_logs_bucket
+    prefix  = "alb-logs"
+    enabled = true
+  }
+  depends_on = [aws_s3_bucket_policy.alb_access_logs]
+  tags       = { Name = "${var.resource_prefix}-alb" }
 }
 
 resource "aws_lb_target_group" "app" {
@@ -40,6 +65,8 @@ resource "aws_lb_target_group_attachment" "app" {
   port             = 30080
 }
 
+# The HTTP-only bootstrap is temporarily required to discover ALB DNS and import a self-signed certificate.
+#trivy:ignore:AVD-AWS-0054
 resource "aws_lb_listener" "http" {
   count             = var.tls_certificate_arn == "" ? 1 : 0
   load_balancer_arn = aws_lb.app.arn

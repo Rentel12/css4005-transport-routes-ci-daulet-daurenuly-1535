@@ -19,12 +19,7 @@ resource "aws_security_group" "lb" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  egress = []
 }
 
 resource "aws_security_group" "app" {
@@ -55,9 +50,21 @@ resource "aws_security_group" "app" {
     self      = true
   }
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    from_port       = 0
+    to_port         = 0
+    protocol        = "-1"
+    security_groups = [aws_security_group.app.id]
+  }
+  egress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  egress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }
@@ -78,9 +85,21 @@ resource "aws_security_group" "db" {
     self      = true
   }
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    from_port       = 3306
+    to_port         = 3306
+    protocol        = "tcp"
+    security_groups = [aws_security_group.db.id]
+  }
+  egress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  egress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }
@@ -88,3 +107,21 @@ resource "aws_security_group" "db" {
 output "lb_sg_id" { value = aws_security_group.lb.id }
 output "app_sg_id" { value = aws_security_group.app.id }
 output "db_sg_id" { value = aws_security_group.db.id }
+
+resource "aws_security_group_rule" "lb_to_traefik" {
+  type                     = "egress"
+  security_group_id        = aws_security_group.lb.id
+  source_security_group_id = aws_security_group.app.id
+  from_port                = 30080
+  to_port                  = 30080
+  protocol                 = "tcp"
+}
+
+resource "aws_security_group_rule" "app_to_database" {
+  type                     = "egress"
+  security_group_id        = aws_security_group.app.id
+  source_security_group_id = aws_security_group.db.id
+  from_port                = 3306
+  to_port                  = 3306
+  protocol                 = "tcp"
+}

@@ -60,6 +60,14 @@ def ensure_bucket(name: str, region: str) -> None:
                     "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
                     "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7},
                 },
+                {
+                    "ID": "alb-access-logs",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "alb-logs/"},
+                    "Expiration": {"Days": 30},
+                    "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
+                    "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7},
+                },
             ]
         },
     )
