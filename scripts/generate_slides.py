@@ -78,7 +78,7 @@ slides = [
             "lint + tests",
             "gitleaks",
             "Terraform fmt/validate",
-            "Trivy ref corrected; new run pending",
+            "GitHub run #5: verify + image scan passed",
             "immutable SHA image",
             "deployment opt-in; not run",
             "alarms/log shipping configured, not tested",
@@ -100,7 +100,7 @@ slides = [
     (
         "Next evidence required",
         [
-            "New successful GitHub Actions run",
+            "ECR push/deploy after budget approval",
             "Budget-compliant approved deployment",
             "3-node k3s, ALB, HPA checks",
             "MySQL replication + restore/failover",

@@ -91,7 +91,7 @@ The supplied Terraform uses `LabInstanceProfile` and SSM SecureString because IA
 - EBS disks are encrypted; snapshot retention is 30 days
 - DB logical backups are uploaded to S3 on a schedule
 - RPO target: 1 hour; RTO target: 1 hour; neither has been measured in a live restore/failover drill
-- Trivy uses `aquasecurity/trivy-action@v0.36.0`; successful GitHub Actions execution is pending
+- GitHub Actions run #5 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped
 - Gitleaks history/current-file scan: zero findings locally
 
 ## Evidence commands

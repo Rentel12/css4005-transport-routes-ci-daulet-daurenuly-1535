@@ -25,7 +25,7 @@ Gitleaks found no findings in the reachable Git history or current tracked/untra
 |---|---|
 | Current local code checks | 23 tests passed; Python lint/format/compile passed; Kubernetes/workflow YAML and shell syntax checked; cost estimator returned $134.56/month |
 | Terraform | Terraform 1.9.8 `fmt -check`, `init -backend=false`, and `validate` passed locally; no AWS plan or apply |
-| GitHub Actions | Previous failed runs were traced to the invalid Trivy action ref; source now uses `v0.36.0`; the new workflow has not yet been run |
+| GitHub Actions | Run #5 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
 | Learner Lab | No current authenticated AWS checks; prior run evidence is preserved below as historical |
 | RPO/RTO, k3s, MySQL, TLS, alarms, logs, steady load | Configuration/runbooks exist; live operation and measurements are not verified |
 
@@ -242,22 +242,24 @@ They are stored in SSM SecureString and fetched at boot/deploy. Kubernetes Secre
 
 ## 9. Containers and CI/CD
 
-The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions is configured for lint, pytest, gitleaks, Terraform format/validate, and Trivy IaC scanning. The invalid Trivy ref in the previous runs was changed to `aquasecurity/trivy-action@v0.36.0`. A new Actions run is required to prove CI passes. The ECR/image/deploy job is opt-in through `AWS_DEPLOY_ENABLED`; it has not been run and requires temporary AWS credentials plus cluster configuration. No successful deployment is claimed.
+The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. Run [#5](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50172232396) passed lint, 23 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
 
 Learner Lab credentials are temporary and supplied through GitHub Secrets/AWS CLI. The long-term design is GitHub OIDC to a least-privilege AWS role.
 
 ## 10. Security findings and scan status
 
-| Check | Tool | Finding | Severity | Status |
+| Check | Tool | Result | Risk/limitation | Status |
 |---|---|---|---|---|
-| secret scan | Gitleaks | local reachable-history and current tracked/untracked scans: 0 findings | clean locally | CI scan pending |
-| image scan | Trivy | action configured for opt-in image job; no image scan result in this audit | unknown | pending |
-| IaC scan | Trivy config | action configured; new run not evidenced | unknown | pending |
-| password | app tests | 12-character/minimum/no-symbol app policy tested locally; MySQL not tested | medium | partial |
-| network | Terraform | DB-only SG/NACL and no SSH configured; no AWS reachability test | unknown | not live-verified |
-| storage | Python helper | private access, encryption, versioning and lifecycle configured; Lab permissions unverified | unknown | not live-verified |
-| IAM | AWS IAM | uses existing LabInstanceProfile; actual permissions unavailable | unknown | pending |
-| TLS | ALB/ACM | self-signed import/listener path implemented; not deployed | unknown | pending |
+| secret scan | Gitleaks | local reachable-history/current-file scans: 0 findings; CI Gitleaks job passed | Only Git-tracked/current source scanned; rotate credentials disclosed elsewhere | Pass for scanned scope |
+| image scan | Trivy | CI Docker build and CRITICAL-severity image scan passed | No ECR push or deployment | CI pass |
+| IaC scan | Trivy config | CI scan passed after targeted exceptions described below | Public ALB, temporary HTTP bootstrap, outbound TCP 80/443 | Pass with documented exceptions |
+| password | app tests | 12-character/minimum/no-symbol app policy tested locally; MySQL not tested | MySQL component remains unverified | Partial |
+| network | Terraform | private DB, SG/NACL and no SSH configured; no AWS reachability test | Public ALB and NAT egress exceptions | Not live-verified |
+| storage | Python helper | private access, encryption, versioning and lifecycle configured; Lab permissions unverified | S3 API permissions unknown | Not live-verified |
+| IAM | AWS IAM | uses existing LabInstanceProfile; actual permissions unavailable | Least-privilege policy not inspected in this audit | Pending |
+| TLS | ALB/ACM | self-signed import/listener path implemented; not deployed | Temporary HTTP bootstrap; browser trust warning | Pending |
+
+The Trivy exceptions are intentional and narrow, but are not zero-risk findings: `AVD-AWS-0053` accepts the public ALB required as the internet entry point; `AVD-AWS-0054` accepts the temporary HTTP listener needed for the first ALB-DNS/self-signed-ACM bootstrap; `AVD-AWS-0104` accepts app/DB outbound TCP 80/443 through NAT for OS bootstrap and AWS service APIs. The ALB drops invalid headers, emits S3 access logs, and its security group only allows web ingress; app/DB groups do not have unrestricted all-port egress. To remove the egress exception, use budget-approved private service endpoints and a pre-baked image; do not broaden the current rules.
 
 ## 11. Infrastructure as Code
 
@@ -280,7 +282,7 @@ terraform/
     budget/
 ```
 
-State must be protected with an S3/GCS-compatible remote backend outside git. Learner Lab state is not committed. CI is configured for `fmt -check`, `init -backend=false`, `validate` and Trivy config; the corrected workflow still needs a new Actions run.
+State must be protected with an S3/GCS-compatible remote backend outside git. Learner Lab state is not committed. The passing Actions run verified Terraform `fmt -check`, `init -backend=false`, `validate` and Trivy config; no AWS plan/apply was run.
 
 After checking the budget, current lab credit and explicit approval (the present estimate exceeds the cap, so the gate will fail), validation-only commands are:
 
@@ -329,7 +331,7 @@ Cost optimizations:
 
 ## 14. Reflection and further work
 
-The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected locally. The audit also found gaps between planned services and live proof: S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are now configured but remain untested. Budget constraints prevent a safe apply.
+The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected in the repository. The audit also found gaps between planned services and live proof: S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are now configured but remain untested. Budget constraints prevent a safe apply.
 
 Next steps: obtain a compliant sub-$40 architecture or an explicit budget exception; check current Learner Lab credits and inventory; run CI; verify IAM/S3/snapshot permissions; deploy only with authorization; execute the k3s, database, restore/failover, load, alarm and log drills; and update evidence with timestamps and measured results. Remote state with locking and real-domain/trusted TLS also remain.
 
@@ -338,7 +340,7 @@ Sources:
 - AWS Learner Lab and free-tier guide
 - AWS EC2, S3, ALB, SSM and CloudWatch documentation
 - k3s, Kubernetes HPA and Traefik documentation
-- MySQL 8.4 validate-password documentation
+- MySQL validate_password documentation
 - GitHub Actions, gitleaks and Trivy documentation
 - AI assistants: Copilot SDK in VS Code for repository implementation and report drafting; all infrastructure values and submission details were reviewed against the personal variant.
 
@@ -367,7 +369,7 @@ Do not fill this table with expected values. Add captured output and timestamps 
 
 | Requirement | Evidence required | Current result |
 |---|---|---|
-| CI | new GitHub Actions run URL, `verify` job result | pending |
+| CI | [GitHub Actions run #5](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50172232396) | verify + container-scan passed; ECR/deploy skipped |
 | Terraform apply | full apply log and resource inventory | not run; blocked by cost gate |
 | 3-node k3s / ALB / HPA | `kubectl get nodes`, pods, HPA; ALB target health and `/readyz` | not tested |
 | MySQL | primary/replica status, password policy and test write/read | not tested |
@@ -377,7 +379,7 @@ Do not fill this table with expected values. Add captured output and timestamps 
 | Steady load | tool-generated CSV/JSON/SVG and pod/HPA samples | not run |
 | Alerts/logs | four alarm transitions and CloudWatch log query output | not tested |
 | Budget | Learner Lab spend/credit and post-deploy billing estimate | unavailable |
-| Git history | Gitleaks history and current tracked/untracked-file scans | clean (0 findings); CI scan pending |
+| Git history | Gitleaks history and current tracked/untracked-file scans | clean (0 findings); CI Gitleaks passed |
 | Cleanup | AWS inventory after teardown and Terraform state list | not rechecked |
 
 Recording instructions and oral-defense prompts are in `scripts/demo-defense.md`. Restore/failover commands are in `scripts/restore-and-failover-runbook.md`. The self-signed certificate and load-test scripts are operational tools, not evidence that their corresponding cloud tests have passed.
@@ -396,8 +398,8 @@ The public course rubric assigns 20 points to the report (R1–R12), 8 to presen
 | R6 Storage (1) | S3 helper, lifecycle/versioning/encryption, signed URLs, DB disks and snapshot fallback configured | Learner Lab permissions and backup evidence missing |
 | R7 Self-hosted DB (3) | MySQL primary/replica bootstrap, three application/replication roles, password policy and backups configured | Role denial tests, replication, restore, failover, RPO/RTO not demonstrated |
 | R8 IAM/secrets (2) | Existing LabInstanceProfile and SSM design documented; no secrets in application manifests | IAM permissions not checked; remote/locked Terraform state not configured |
-| R9 Containers/CI/CD (1) | Workflow builds and scans an image; ECR push/deploy is opt-in and readiness-gated | Corrected workflow not yet run; no push/deploy/rollback evidence |
-| R10 Security (1) | CI Gitleaks/Trivy and password test configured; local history/current-file Gitleaks scans clean | New CI scans not evidenced |
+| R9 Containers/CI/CD (1) | GitHub run #5 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
+| R10 Security (1) | GitHub run #5 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
 | R11 IaC (1) | Terraform modules and fmt/validate; apply is budget-gated | No protected remote state or timed destroy/apply |
 | R12 Monitoring/HA/cost (1) | CPU/5xx/unhealthy/p95 alarms, ALB dashboard, log shipper and cost estimator configured | Alarm transitions, log query, zone drill, actual spend, budget alert and teardown proof unavailable |
 | Presentation/demo (8) | Updated slides and a ≤10-minute recording/runbook outline | No cloud demo/video; presentation should disclose unverified items |
