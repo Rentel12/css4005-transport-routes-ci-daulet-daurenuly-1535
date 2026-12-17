@@ -16,9 +16,9 @@ CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
 
 ## Audit status
 
-This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. Local verification passed 23 tests, Python lint/format, Terraform format/validation, and YAML/shell syntax checks. On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; read-only inventory found only the default VPC and internet gateway, with no project resources in the checked services. Terraform plan completed with 62 to add, 0 to change, 0 to destroy; no apply was run.
+This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The earlier audit passed 23 tests and Terraform format/validation/read-only plan (62 to add, 0 to change, 0 to destroy). The current ephemeral-gate change passed 13 targeted safety tests, Ruff check/format and Python compile. Terraform CLI was unavailable in this shell, so updated HCL awaits CI validation. On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; current read-only inventory found no prefix-matched project EC2, NAT, ALB, EBS volumes/snapshots, S3, ECR, or CloudWatch log groups; no apply was run.
 
-The lower-bound always-on estimate is USD 134.56/month, above the USD 40 variant cap. A four-hour temporary run models at about $0.74 for fixed resources, or about $15.19 including a six-hour window and a conservative 30-day snapshot allowance, before variable charges. Cost Explorer returned near-zero amounts for the current period and the Budgets API returned no budgets; the Learner Lab credit balance is unavailable through these checks, so actual spend under $40 is not guaranteed. Terraform `allow_paid_apply` defaults to `false`, and its current monthly gate rejects the $134.56 estimate even if explicitly enabled. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
+The lower-bound always-on estimate is USD 134.56/month, above the fixed USD 40 variant cap. A four-hour temporary run models at about $0.74 for fixed resources, or about $15.19 including a six-hour window and a conservative 30-day snapshot allowance, before variable charges. Cost Explorer returned near-zero amounts for the current period and the Budgets API returned no budgets. The Learner Lab portal balance could not be read, so actual spend under $40 is not guaranteed. The separate `ephemeral` Terraform mode preserves the $134.56/month estimate, requires the full $40 cap to be available as manually verified credit, and rejects windows over six hours. `scripts/run_ephemeral_demo.ps1` adds an operator-held timer and teardown attempt; neither is an AWS-enforced spend stop, and the runner must remain open with valid credentials through destroy. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
 
 ## Architecture
 
@@ -71,7 +71,7 @@ kubectl apply --dry-run=client -k deploy/kubernetes
 
 ## Deploy AWS
 
-**Do not run `terraform apply` with the current estimate:** it exceeds the $40 cap and the safety gate will block it. First confirm current Learner Lab credits/spend and redesign to a compliant topology. Never paste temporary credentials into source code, command history, logs, or chat; use the approved AWS credential/session mechanism.
+**Do not use the `always_on` mode with the current estimate:** it exceeds the $40 cap and the safety gate will block apply. A separate temporary mode is available only after confirming at least $40 of current Learner Lab credit in the portal and explicitly approving the six-hour run. The portal balance was not accessible during this audit; no apply is approved. Never paste temporary credentials into source code, command history, logs, or chat; use the approved AWS credential/session mechanism.
 
 ```bash
 terraform -chdir=terraform init
@@ -80,6 +80,14 @@ terraform -chdir=terraform validate
 ```
 
 The supplied Terraform uses `LabInstanceProfile` and SSM SecureString because IAM role creation may be disabled in the Learner Lab. S3 bucket setup avoids Object Lock APIs; scheduled EBS snapshots are the DLM alternative. These fallbacks still require permission checks in the active lab.
+
+For a time-boxed run, review the plan then use the interactive wrapper from PowerShell:
+
+```powershell
+.\scripts\run_ephemeral_demo.ps1 -LearnerLabCreditRemainingUsd <portal-balance> -ConfirmApply
+```
+
+Keep the wrapper running, monitor the Learner Lab spend panel, press `D` to destroy early, and keep the AWS session valid through teardown. If the process or machine stops, or credentials expire, automatic cleanup is not guaranteed. The wrapper refuses a non-empty local Terraform state and attempts `terraform destroy` on normal exit/deadline; it is not an AWS-side hard spending cap.
 
 ## Security and operations
 

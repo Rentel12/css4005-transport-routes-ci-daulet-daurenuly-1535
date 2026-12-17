@@ -92,7 +92,8 @@ slides = [
             "Plan: 62 to add; no apply",
             "4h baseline ~$0.74; 6h + snapshots ~$15.19*",
             "Always-on: $134.56/month vs $40 cap",
-            "Credits/hard spend stop unverified",
+            "Ephemeral gate: verified $40 credit; max 6h",
+            "Portal balance and AWS hard stop unverified",
             "Load, RPO/RTO, cloud checks not run",
             "Cloud demo/video not recorded",
             "*Variable costs extra; not deployed",
@@ -101,8 +102,9 @@ slides = [
     (
         "Next evidence required",
         [
-            "Cost-compliant design and credit check",
-            "Approved apply only if within $40 cap",
+            "Manual portal credit check; reserve full $40",
+            "Ephemeral approval and six-hour local runner",
+            "No AWS-enforced spending cap; monitor Lab panel",
             "3-node k3s, ALB, HPA checks",
             "MySQL replication + restore/failover",
             "HTTPS, alerts, and CloudWatch logs",

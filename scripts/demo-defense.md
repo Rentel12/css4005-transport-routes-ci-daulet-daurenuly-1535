@@ -7,13 +7,15 @@
 - Capture only commands that have actually succeeded. Label expected-but-unrun commands as a planned drill.
 - A self-signed TLS certificate encrypts traffic but causes a browser trust warning; state that limitation.
 
-## Temporary AWS deployment cost guard (plan only)
+## Temporary AWS deployment cost guard
 
 No temporary deployment has been run. The current model is about $0.74 for exactly four billable hours; allow up to six hours total for provisioning, a four-hour demo, and teardown, with a fixed-resource estimate of about $1.19 after conservative hourly rounding. The hourly DB snapshot schedule can leave up to seven snapshots per 20-GB data volume during six hours; the conservative full-volume 30-day snapshot estimate is $14. The known subtotal is about $15.19 before NAT data, ALB LCUs, S3 backups/logs, ECR storage, transfer and taxes.
 
-- The always-on estimate remains $134.56/month. Do not reduce `estimated_monthly_usd` to make the current Terraform gate pass. A separate, explicit ephemeral-run gate must preserve the monthly estimate and cap the run at six hours.
-- Before apply, verify available credit in the AWS Academy Learner Lab portal. The current AWS Budgets API returned no budget, and Cost Explorer is delayed; if the portal balance or spend cannot be checked, do not deploy.
-- Start the six-hour clock at first billable resource creation. Keep the load test modest, avoid large uploads, capture evidence locally, and start teardown early enough to finish before the cutoff.
+- The always-on estimate remains $134.56/month against the fixed $40 cap. The Terraform gate rejects any attempt to lower this estimate or monthly cap. `deployment_mode=ephemeral` is separate and also requires `allow_paid_apply=true`, `ephemeral_run_approved=true`, a verified portal balance of at least $40, a run estimate from $15.19 through $40, and a duration no longer than six hours.
+- The Learner Lab balance could not be read by AWS CLI and the lab link redirected to a third-party Vocareum login page without an authenticated course view. No apply is authorized until the operator checks the portal manually immediately before launch. The $40 credit entry is an attestation, not an AWS hard stop; Cost Explorer is delayed and AWS Budgets returned no budgets.
+- Run `.\scripts\run_ephemeral_demo.ps1 -LearnerLabCreditRemainingUsd <portal-balance> -ConfirmApply` in an interactive PowerShell window. It checks AWS auth and local Terraform state, displays a plan, requires typing `APPLY`, starts a six-hour timer before apply, allows early teardown with `D`, and attempts destroy in `finally` and at the cutoff.
+- Keep that PowerShell process open and monitor the Learner Lab spend panel throughout. If Windows shuts down, the shell is terminated, or the lab credentials expire, its cleanup attempt may fail; this is not an AWS-enforced auto-destroy or hard spending cap. Do not launch unless an operator can remain responsible until destroy is verified.
+- Keep the load test modest, avoid large uploads, capture evidence locally, and start teardown early enough to finish before the cutoff.
 - Export CloudWatch logs and any evidence before destroy. If an ECR image was pushed, delete it before repository teardown; the Terraform ECR repository does not enable `force_delete`.
 - Terraform's S3 cleanup helper refuses a bucket with object versions/delete markers. Preserve required backups/logs for 30 days, expect that bucket to remain after the first destroy, retain local Terraform state, then clear expired versions/markers and rerun destroy. Snapshot cron stops with the DB VMs; record snapshot IDs and arrange manual deletion after their 30-day retention.
 - After teardown, verify EC2, NAT, ALB, EIPs, EBS volumes, retained snapshots, S3 versions, ECR and CloudWatch. Recheck billing after the reporting delay.

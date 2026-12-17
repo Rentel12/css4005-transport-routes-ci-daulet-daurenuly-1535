@@ -1,4 +1,3 @@
-import sys
 from unittest.mock import Mock
 
 import pytest
@@ -47,15 +46,50 @@ def test_s3_teardown_refuses_to_delete_evidence(monkeypatch):
     client.delete_bucket.assert_not_called()
 
 
+def budget_values(**overrides):
+    values = {
+        "deployment_mode": "ephemeral",
+        "allow_paid_apply": True,
+        "estimated_monthly_usd": 134.56,
+        "monthly_budget_usd": 40,
+        "ephemeral_run_approved": True,
+        "ephemeral_estimated_cost_usd": 15.19,
+        "ephemeral_max_duration_hours": 6,
+        "learner_lab_credit_verified": True,
+        "learner_lab_credit_remaining_usd": 40,
+    }
+    values.update(overrides)
+    return values
+
+
+def test_budget_gate_allows_verified_time_boxed_run_without_weakening_monthly_estimate():
+    check_budget.validate_budget(**budget_values())
+
+
+def test_budget_gate_still_blocks_over_cap_always_on_topology():
+    with pytest.raises(SystemExit, match="exceeds the"):
+        check_budget.validate_budget(**budget_values(deployment_mode="always_on", ephemeral_run_approved=False))
+
+
+def test_budget_gate_rejects_reducing_variant_cap_or_monthly_estimate():
+    with pytest.raises(SystemExit, match="cap is fixed"):
+        check_budget.validate_budget(**budget_values(monthly_budget_usd=39))
+    with pytest.raises(SystemExit, match="do not lower"):
+        check_budget.validate_budget(**budget_values(estimated_monthly_usd=134.55))
+
+
 @pytest.mark.parametrize(
-    ("approved", "expected_message"),
+    ("overrides", "expected_message"),
     [
-        ("false", "set allow_paid_apply=true"),
-        ("true", "exceeds the"),
+        ({"allow_paid_apply": False}, "allow_paid_apply=true"),
+        ({"ephemeral_run_approved": False}, "ephemeral_run_approved=true"),
+        ({"learner_lab_credit_verified": False}, "verify Learner Lab credit"),
+        ({"learner_lab_credit_remaining_usd": 39.99}, "reserve at least"),
+        ({"ephemeral_estimated_cost_usd": 40.01}, "exceeds the"),
+        ({"ephemeral_max_duration_hours": 6.01}, "at most 6 hours"),
+        ({"ephemeral_estimated_cost_usd": 15.18}, "cannot be below"),
     ],
 )
-def test_budget_gate_blocks_apply_outside_approval_or_cap(monkeypatch, approved, expected_message):
-    monkeypatch.setattr(sys, "argv", ["check_budget.py", approved, "134.56", "40"])
-
+def test_budget_gate_fails_closed_for_unverified_or_over_cap_ephemeral_runs(overrides, expected_message):
     with pytest.raises(SystemExit, match=expected_message):
-        check_budget.main()
+        check_budget.validate_budget(**budget_values(**overrides))
