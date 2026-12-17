@@ -22,6 +22,8 @@ resource "aws_security_group" "lb" {
   egress = []
 }
 
+# Outbound NAT access is limited to HTTP/HTTPS for package/bootstrap downloads and AWS APIs.
+#trivy:ignore:AVD-AWS-0104
 resource "aws_security_group" "app" {
   name   = "${var.resource_prefix}-app-sg"
   vpc_id = var.vpc_id
@@ -69,6 +71,8 @@ resource "aws_security_group" "app" {
   }
 }
 
+# Outbound NAT access is limited to HTTP/HTTPS for package bootstrap, SSM, backups and snapshot APIs.
+#trivy:ignore:AVD-AWS-0104
 resource "aws_security_group" "db" {
   name   = "${var.resource_prefix}-db-sg"
   vpc_id = var.vpc_id

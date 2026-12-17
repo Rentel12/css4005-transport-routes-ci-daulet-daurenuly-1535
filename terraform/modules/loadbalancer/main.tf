@@ -24,12 +24,15 @@ resource "aws_s3_bucket_policy" "alb_access_logs" {
   })
 }
 
+# The public ALB is the required internet entry point; ingress is limited to web ports and private node targets.
+#trivy:ignore:AVD-AWS-0053
 resource "aws_lb" "app" {
-  name               = "${var.resource_prefix}-alb"
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [var.lb_sg_id]
-  subnets            = var.public_subnet_ids
+  name                       = "${var.resource_prefix}-alb"
+  internal                   = false
+  load_balancer_type         = "application"
+  security_groups            = [var.lb_sg_id]
+  subnets                    = var.public_subnet_ids
+  drop_invalid_header_fields = true
   access_logs {
     bucket  = var.access_logs_bucket
     prefix  = "alb-logs"
