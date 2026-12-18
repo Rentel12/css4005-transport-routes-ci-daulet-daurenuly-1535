@@ -56,6 +56,47 @@ python scripts\steady_load_test.py --url https://ALB_DNS/readyz --rps 2 --durati
 
 The script writes actual request CSV, Kubernetes samples, JSON summary and SVG chart. It does not create sample measurements by itself.
 
+## Automated cloud acceptance run
+
+After an approved deployment, run the read-only acceptance suite from the repository root:
+
+```powershell
+python scripts\cloud_acceptance.py --load-duration 300 --load-rps 2 --evidence-dir evidence\cloud-acceptance
+```
+
+For the self-signed HTTPS listener, run:
+
+```powershell
+python scripts\cloud_acceptance.py --url-scheme https --allow-self-signed --load-duration 300 --load-rps 2 --evidence-dir evidence\cloud-acceptance
+```
+
+The suite checks AWS authentication, three Ready k3s nodes, Deployment readiness, HPA CPU target 50%, ALB target health and endpoints, MySQL replica threads/lag and password policy via read-only SSM queries, one-hour logical-backup/snapshot freshness, ECR image presence, six CloudWatch alarm definitions/states and recent centralized logs. It stores a JSON summary and load evidence locally; it creates no AWS resources. It verifies alarm configuration/state, not alarm firing. Restore/failover remain separate, explicitly approved recovery drills because they change DB writer/data state; use `restore-and-failover-runbook.md` and record UTC timings rather than treating a smoke test as RPO/RTO proof.
+
+## Fast run / demo / teardown commands
+
+Run only after the portal credit check and explicit apply approval:
+
+```powershell
+terraform -chdir=terraform fmt -check -recursive
+terraform -chdir=terraform plan -input=false
+.\scripts\run_ephemeral_demo.ps1 -LearnerLabCreditRemainingUsd <portal-balance> -ConfirmApply
+```
+
+The wrapper performs another plan and requires typing `APPLY`. In a second terminal during the window, collect the post-deploy checks:
+
+```powershell
+python scripts\cloud_acceptance.py --load-duration 300 --load-rps 2 --evidence-dir evidence\cloud-acceptance
+```
+
+If HTTPS is configured with the temporary self-signed certificate, add `--url-scheme https --allow-self-signed`. Press `D` in the wrapper terminal to destroy immediately; otherwise it attempts destroy at six hours. If the wrapper exits unexpectedly or destroy fails, inspect the AWS inventory and run the interactive fallback:
+
+```powershell
+terraform -chdir=terraform destroy -input=false
+terraform -chdir=terraform state list
+```
+
+Keep the local state until all tagged resources, retained snapshots, S3 object versions, ECR images and CloudWatch logs have been reviewed. The wrapper does not automatically delete retained backups/snapshots or guarantee cleanup after machine shutdown/credential expiry.
+
 ## Defense questions to rehearse
 
 - Explain every HCL block in `terraform/modules/network/main.tf`, including why the private routes share one NAT and its availability/cost trade-off.
@@ -66,3 +107,37 @@ The script writes actual request CSV, Kubernetes samples, JSON summary and SVG c
 - Explain the Learner Lab SCP restriction around S3 Object Lock and DLM and how the CLI/Scheduled snapshot fallbacks differ.
 - Explain the $134.56 lower-bound always-on estimate and why the $40 budget guard blocks apply until a compliant design and current credit check exist.
 - Explain that a self-signed certificate protects the connection but is not publicly trusted.
+
+## Suggested questions and concise answers
+
+**Why does the always-on design exceed the $40 cap?**
+
+The lower-bound estimate is $134.56/month before variable charges. Three `t3.small` k3s nodes, two `t3.micro` MySQL nodes, NAT, ALB, IPv4 and gp3 account for the estimate. The ephemeral estimate is a separate time window, not a claim that the 24/7 design fits.
+
+**What does `ephemeral` change?**
+
+It leaves the $40 monthly cap and $134.56/month estimate unchanged. Apply also requires explicit approvals, a manually checked Learner Lab balance of at least $40, a known-cost estimate no higher than $40 and a six-hour maximum. The PowerShell wrapper shows the plan, requires typing `APPLY`, and attempts teardown on `D` or at timeout.
+
+**Does that guarantee the bill stays under $40?**
+
+No. Learner Lab credit entry is a manual attestation, Cost Explorer is delayed, and there is no verified AWS hard spending stop. The known-cost estimate is about $15.19 including the conservative snapshot allowance; NAT/ALB usage, data, S3/ECR/logs and taxes can add cost. The operator must monitor the Lab panel and verify teardown.
+
+**What is proven about RPO/RTO and failover?**
+
+Nothing live yet. RPO/RTO are one-hour targets; replica/backup freshness can be checked by the acceptance suite, but restore and writer promotion require a separate controlled drill with measured UTC start/end times.
+
+**What does the automated cloud suite do?**
+
+It performs read-only AWS, Kubernetes, ALB, MySQL status, backup freshness, ECR, alarm-definition and recent-log checks. An optional 2-RPS, five-minute run produces measured CSV/JSON/SVG output. It does not create AWS resources or automatically fail over the database.
+
+**Why use snapshots and S3 scripts rather than DLM/Object Lock?**
+
+Learner Lab may block those APIs. The project uses hourly EBS snapshots and versioned, encrypted S3 without Object Lock; permissions and retention still need live verification.
+
+**Why is TLS self-signed?**
+
+There is no owned domain in the variant. A self-signed ACM certificate encrypts traffic but browsers do not trust it; the test harness only bypasses verification when explicitly asked.
+
+**How are secrets protected?**
+
+Terraform generates passwords into SSM SecureString; Kubernetes secrets are resolved at deploy time. Do not show credentials, secret values or Terraform state in a recording.

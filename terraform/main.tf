@@ -12,15 +12,15 @@ data "aws_iam_instance_profile" "lab" {
 
 resource "terraform_data" "budget_gate" {
   input = {
-    deployment_mode                   = var.deployment_mode
-    allow_paid_apply                  = var.allow_paid_apply
-    estimated_monthly_usd             = var.estimated_monthly_usd
-    monthly_budget_usd                = var.monthly_budget_usd
-    ephemeral_run_approved            = var.ephemeral_run_approved
-    ephemeral_estimated_cost_usd      = var.ephemeral_estimated_cost_usd
-    ephemeral_max_duration_hours      = var.ephemeral_max_duration_hours
-    learner_lab_credit_verified       = var.learner_lab_credit_verified
-    learner_lab_credit_remaining_usd  = var.learner_lab_credit_remaining_usd
+    deployment_mode                  = var.deployment_mode
+    allow_paid_apply                 = var.allow_paid_apply
+    estimated_monthly_usd            = var.estimated_monthly_usd
+    monthly_budget_usd               = var.monthly_budget_usd
+    ephemeral_run_approved           = var.ephemeral_run_approved
+    ephemeral_estimated_cost_usd     = var.ephemeral_estimated_cost_usd
+    ephemeral_max_duration_hours     = var.ephemeral_max_duration_hours
+    learner_lab_credit_verified      = var.learner_lab_credit_verified
+    learner_lab_credit_remaining_usd = var.learner_lab_credit_remaining_usd
   }
 
   triggers_replace = timestamp()

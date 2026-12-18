@@ -16,7 +16,7 @@ CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
 
 ## Audit status
 
-This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The earlier audit passed 23 tests and Terraform format/validation/read-only plan (62 to add, 0 to change, 0 to destroy). The current ephemeral-gate change passed 13 targeted safety tests, Ruff check/format and Python compile. Terraform CLI was unavailable in this shell, so updated HCL awaits CI validation. On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; current read-only inventory found no prefix-matched project EC2, NAT, ALB, EBS volumes/snapshots, S3, ECR, or CloudWatch log groups; no apply was run.
+This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The earlier audit passed 23 tests. Current focused checks passed 27 tests, Ruff check/format, Terraform 1.9.8 `fmt`, `init -backend=false`, `validate`, and read-only plans for both deployment modes (62 to add, 0 to change, 0 to destroy). On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; current read-only inventory found no prefix-matched project EC2, NAT, ALB, EBS volumes/snapshots, S3, ECR, or CloudWatch log groups; no apply was run. Latest Actions run #9 passed Python tests and Gitleaks but failed `terraform fmt`; `main.tf` was formatted and validated locally. A new CI run will verify the corrected commit.
 
 The lower-bound always-on estimate is USD 134.56/month, above the fixed USD 40 variant cap. A four-hour temporary run models at about $0.74 for fixed resources, or about $15.19 including a six-hour window and a conservative 30-day snapshot allowance, before variable charges. Cost Explorer returned near-zero amounts for the current period and the Budgets API returned no budgets. The Learner Lab portal balance could not be read, so actual spend under $40 is not guaranteed. The separate `ephemeral` Terraform mode preserves the $134.56/month estimate, requires the full $40 cap to be available as manually verified credit, and rejects windows over six hours. `scripts/run_ephemeral_demo.ps1` adds an operator-held timer and teardown attempt; neither is an AWS-enforced spend stop, and the runner must remain open with valid credentials through destroy. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
 
@@ -99,7 +99,10 @@ Keep the wrapper running, monitor the Learner Lab spend panel, press `D` to dest
 - EBS disks are encrypted; snapshot retention is 30 days
 - DB logical backups are uploaded to S3 on a schedule
 - RPO target: 1 hour; RTO target: 1 hour; neither has been measured in a live restore/failover drill
-- GitHub Actions run #7 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped
+- GitHub Actions run #7 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped. Run #9's format failure is fixed locally; CI for the next commit is pending
+- `python scripts/cloud_acceptance.py` runs read-only post-deployment checks for AWS auth, k3s, Deployment/HPA, ALB, MySQL replication/password policy, S3 backup RPO, snapshots, ECR, alarms and centralized logs; `--load-duration 300` adds the steady-load evidence run
+- `python scripts/cloud_acceptance.py --url-scheme https --allow-self-signed --load-duration 300 --load-rps 2` also checks the explicitly self-signed HTTPS listener and produces steady-load evidence
+- Restore and failover are intentionally separate recovery drills because they alter data/writer state; follow `scripts/restore-and-failover-runbook.md` only after explicit approval
 - Gitleaks history/current-file scan: zero findings locally
 
 ## Evidence commands

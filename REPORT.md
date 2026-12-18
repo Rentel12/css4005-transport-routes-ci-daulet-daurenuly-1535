@@ -27,12 +27,12 @@ Gitleaks found no findings in the reachable Git history or current tracked/untra
 
 | Evidence class | Result |
 |---|---|
-| Current local code checks | 13 targeted infrastructure-safety tests passed; Ruff check/format and Python compile passed for changed files; PDF/PPTX regenerated; cost estimate unchanged |
-| Terraform | Previous Terraform 1.9.8 `fmt -check`, `init -backend=false`, `validate`, and read-only plan passed (62 to add); Terraform CLI is unavailable in this current shell, so the new HCL gate awaits CI validation; no apply |
+| Current local code checks | 27 focused tests passed; Ruff check/format and Python compile passed; cloud-acceptance/load CLI help checked; PDF/PPTX regenerated; cost estimate unchanged |
+| Terraform | Terraform 1.9.8 `fmt -check`, `init -backend=false`, and `validate` passed; read-only plans in always-on and ephemeral modes both show 62 to add, 0 to change, 0 to destroy; no apply |
 | AWS inventory | CLI identity succeeded; no current prefix-matched EC2, NAT, ALB, EBS volume/snapshot, S3, ECR or CloudWatch log group; AWS Budgets returned none; previous audit found only the default VPC/IGW |
 | AWS cost | Cost Explorer returned `-$0.0000000006` net for Dec 1–18 (effectively $0.00); AWS Budgets API returned no budgets; Learner Lab portal balance remains unavailable |
 | Temporary run estimate | 4 billable hours: $0.74 baseline; 6-hour deployment window plus worst-case 30-day snapshots: about $15.19 before variable charges; not deployed |
-| GitHub Actions | Run #7 passed `verify` (including Gitleaks, Terraform and Trivy IaC) and `container-scan` (Docker build + Trivy image scan); the AWS ECR push/deploy job was skipped intentionally |
+| GitHub Actions | Run #9 passed Python tests/Gitleaks but failed `terraform fmt`; root cause (`terraform/main.tf` formatting) was fixed and verified locally; the next CI run is pending; run #7's container scan passed |
 | RPO/RTO, k3s, MySQL, TLS, alarms, logs, steady load | Configuration/runbooks exist; live operation and measurements are not verified |
 
 ## 1. Variant applied
@@ -187,7 +187,7 @@ The configured ALB spans both public subnets, targets Traefik NodePort 30080 on 
 
 HTTPS support is implemented but opt-in: after obtaining ALB DNS, run `python scripts/import_self_signed_acm.py ALB_DNS_NAME us-east-1`, then set `tls_certificate_arn` and apply only after budget approval. This imports a self-signed 90-day certificate whose key is held in memory; TLS/browser trust was not tested. With no certificate ARN, the configured listener remains HTTP-only.
 
-Steady-load tool: `scripts/steady_load_test.py` writes request CSV, JSON summary, SVG chart and optional 10-second Kubernetes samples. It has not been run against a live endpoint; no load graph or performance result is claimed.
+Steady-load tool: `scripts/steady_load_test.py` writes request CSV, JSON summary, SVG chart and optional 10-second Kubernetes samples. The `--allow-self-signed` option is explicit and only skips certificate validation when selected. The new `scripts/cloud_acceptance.py` harness checks AWS auth, k3s node readiness, Deployment/HPA, ALB targets/endpoints, MySQL replica/password policy via read-only SSM queries, backup/snapshot freshness, ECR image presence, alarm definitions/states and recent CloudWatch log events; `--load-duration 300` adds the steady-load run. It writes results locally and does not create AWS resources. It has not been run against a live environment because no project resources exist; no cloud result is claimed.
 
 Drill:
 
@@ -305,7 +305,7 @@ Do not run `apply` with the current $134.56/month estimate. Record future apply/
 
 The current CloudWatch dashboard configuration contains ALB request/5xx and target-latency widgets. It does not yet include Kubernetes pod/HPA metrics or MySQL replication/disk widgets. The app exposes `/metrics`, but it is not scraped by a deployed Prometheus agent in this configuration.
 
-Terraform defines three node CPU alarms (>70%), an ALB 5xx alarm (>20 in a 60-second period), an unhealthy-target alarm, and a target p95 latency alarm. Fluent Bit is configured as a Kubernetes DaemonSet to ship container logs to the CloudWatch log group; the existing LabInstanceProfile must authorize CloudWatch Logs, and that access has not been checked. App logs include `request_id`, `method`, `path`, `status` and `duration_ms`. No alarm was forced into ALARM/OK state and no log delivery/query was observed.
+Terraform defines three node CPU alarms (>70%), an ALB 5xx alarm (>20 in a 60-second period), an unhealthy-target alarm, and a target p95 latency alarm. Fluent Bit is configured as a Kubernetes DaemonSet to ship container logs to the CloudWatch log group; the existing LabInstanceProfile must authorize CloudWatch Logs, and that access has not been checked. App logs include `request_id`, `method`, `path`, `status` and `duration_ms`. The acceptance harness validates alarm definitions/states and recent log events, but does not intentionally trigger alarms. No alarm was forced into ALARM/OK state and no live log delivery/query was observed.
 
 Saved query example:
 
@@ -386,8 +386,8 @@ Do not fill this table with expected values. Add captured output and timestamps 
 
 | Requirement | Evidence required | Current result |
 |---|---|---|
-| CI | [GitHub Actions run #7](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50178921490) | verify + container-scan passed; ECR/deploy skipped |
-| Terraform plan | `init`, `validate`, authenticated plan | 62 to add, 0 to change, 0 to destroy |
+| CI | [GitHub Actions run #9](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50186266609) | Python tests and Gitleaks passed; Terraform fmt failed and was corrected locally; new run pending |
+| Terraform plan | `init`, `validate`, authenticated plans for always-on and ephemeral modes | Each plan: 62 to add, 0 to change, 0 to destroy |
 | Terraform apply | full apply log and post-apply inventory | not run; estimate exceeds cap and budget gate remains closed |
 | 3-node k3s / ALB / HPA | `kubectl get nodes`, pods, HPA; ALB target health and `/readyz` | not tested |
 | MySQL | primary/replica status, password policy and test write/read | not tested |
@@ -412,13 +412,13 @@ The public course rubric assigns 20 points to the report (R1–R12), 8 to presen
 | R2 Networking (2) | 3 tiers × 2 zones, SG references and DB NACL configured | DB unreachable test not run |
 | R3 Compute/Linux (1) | Startup scripts, non-root app, SSM path, no public SSH | VM hardening not live-verified |
 | R4 Kubernetes (3) | Fixed three-node plan, manifests, HPA 50%, probes, spread and rolling update | Cluster/node/zone drills not run |
-| R5 Load balancing/scaling (2) | ALB→Traefik NodePort→Ingress→ClusterIP path and steady-load tool configured | ALB/HPA/load graph/HTTPS/self-healing not tested |
+| R5 Load balancing/scaling (2) | ALB→Traefik NodePort→Ingress→ClusterIP path, steady-load tool, and cloud-acceptance harness configured | ALB/HPA/load graph/HTTPS/self-healing not tested |
 | R6 Storage (1) | S3 helper, lifecycle/versioning/encryption, signed URLs, DB disks and snapshot fallback configured | Learner Lab permissions and backup evidence missing |
 | R7 Self-hosted DB (3) | MySQL primary/replica bootstrap, three application/replication roles, password policy and backups configured | Role denial tests, replication, restore, failover, RPO/RTO not demonstrated |
 | R8 IAM/secrets (2) | Existing LabInstanceProfile and SSM design documented; no secrets in application manifests | IAM permissions not checked; remote/locked Terraform state not configured |
 | R9 Containers/CI/CD (1) | GitHub run #7 built/scanned the image; ECR push/deploy is opt-in and readiness-gated | CI verified; no push/deploy/rollback evidence |
 | R10 Security (1) | GitHub run #7 Gitleaks, Trivy IaC/image and password tests passed; local history/current-file scans clean | Pass with the documented Trivy exceptions |
-| R11 IaC (1) | Terraform modules and fmt/validate; apply is budget-gated | No protected remote state or timed destroy/apply |
+| R11 IaC (1) | Terraform modules, explicit ephemeral gate and runner; both deployment modes have a read-only plan | No protected remote state or AWS-enforced timed destroy |
 | R12 Monitoring/HA/cost (1) | CPU/5xx/unhealthy/p95 alarms, ALB dashboard, log shipper and cost estimator configured | Cost Explorer near zero; Lab credit unavailable; alarm transitions, log query, zone drill, post-deploy billing and teardown proof unavailable |
 | Presentation/demo (8) | Updated slides and a ≤10-minute recording/runbook outline | No cloud demo/video; presentation should disclose unverified items |
 | Oral defense (12) | Demo-defense prompts and file/decision explanations provided | Must be rehearsed by student; no defense result can be claimed |

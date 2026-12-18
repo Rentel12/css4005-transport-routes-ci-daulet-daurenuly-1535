@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import math
+import ssl
 import statistics
 import threading
 import time
@@ -36,12 +37,12 @@ def request_failed(status: int) -> bool:
     return not 200 <= status < 300
 
 
-def request(url: str, scheduled: float) -> dict:
+def request(url: str, scheduled: float, ssl_context: ssl.SSLContext | None = None) -> dict:
     started = time.monotonic()
     status = 0
     error = ""
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=10, context=ssl_context) as response:  # noqa: S310
             status = response.status
             response.read()
     except urllib.error.HTTPError as exc:
@@ -129,12 +130,19 @@ def main() -> None:
     parser.add_argument("--duration", type=int, default=300, help="Test duration in seconds")
     parser.add_argument("--out", type=Path, default=Path("evidence/steady-load"))
     parser.add_argument("--capture-kubernetes", action="store_true")
+    parser.add_argument(
+        "--allow-self-signed",
+        action="store_true",
+        help="Disable certificate verification for an explicitly selected self-signed demo endpoint.",
+    )
     args = parser.parse_args()
     if args.rps < 1 or args.rps > 100 or args.duration < 1:
         parser.error("rps must be 1..100 and duration must be positive")
     parsed_url = urlparse(args.url)
     if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
         parser.error("--url must be an absolute http or https URL")
+    if args.allow_self_signed and parsed_url.scheme != "https":
+        parser.error("--allow-self-signed is only valid with an https URL")
 
     args.out.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
@@ -146,6 +154,7 @@ def main() -> None:
     start = time.monotonic()
     count = args.rps * args.duration
     results = []
+    ssl_context = ssl._create_unverified_context() if args.allow_self_signed else None  # noqa: S323
     with ThreadPoolExecutor(max_workers=min(100, max(4, args.rps * 2))) as pool:
         futures = []
         for index in range(count):
@@ -153,7 +162,7 @@ def main() -> None:
             delay = start + scheduled - time.monotonic()
             if delay > 0:
                 time.sleep(delay)
-            futures.append(pool.submit(request, args.url, scheduled))
+            futures.append(pool.submit(request, args.url, scheduled, ssl_context))
         results = [future.result() for future in futures]
     stop.set()
     if monitor:
