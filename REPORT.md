@@ -38,7 +38,7 @@ AWS Academy deployed the platform in us-east-1 on 18 December 2026. Terraform cr
 
 ## 2. Architecture
 
-The design review below describes the pre-deployment baseline. The dated AWS evidence appendix supersedes earlier verification status throughout this report.
+The architecture was deployed for a short AWS Academy session. All temporary infrastructure was subsequently removed.
 
 ### 2.1 Diagram
 
@@ -102,7 +102,7 @@ AWS operates physical infrastructure, availability-zone hardware and managed LB 
 **ADR-5: ALB, Traefik and optional self-signed HTTPS**
 - Context: no owned domain in the Learner Lab.
 - Decision: ALB forwards to Traefik NodePort 30080; a script can import a short-lived self-signed ACM certificate for the ALB DNS name and Terraform can then enable port 443/HTTP redirect.
-- Consequences: self-signed TLS encrypts traffic but browsers will warn; the script and listener are not deployed or live-verified.
+- Consequences: the tested ACM certificate encrypted HTTPS but lacked public trust. A real domain and validated certificate remove that warning.
 
 ## 3. Networking
 
@@ -169,9 +169,9 @@ ss -tulpn
 
 The configured ALB spans both public subnets, targets Traefik NodePort 30080 on the three nodes, and checks `/readyz`. The app Service is ClusterIP; Traefik routes the Ingress to it. Pod HPA target is 50%. The fixed cluster does not autoscale nodes. None of the ALB, targets, routing, HPA behavior, or endpoint checks have been exercised in the current audit.
 
-HTTPS support is implemented but opt-in: after obtaining ALB DNS, run `python scripts/import_self_signed_acm.py ALB_DNS_NAME us-east-1`, then set `tls_certificate_arn` and apply only after budget approval. This imports a self-signed 90-day certificate whose key is held in memory; TLS/browser trust was not tested. With no certificate ARN, the configured listener remains HTTP-only.
+The ALB served HTTPS on 443 with a temporary ACM certificate. HTTP port 80 redirected to HTTPS.
 
-Steady-load tool: `scripts/steady_load_test.py` writes request CSV, JSON summary, SVG chart and optional 10-second Kubernetes samples. The `--allow-self-signed` option is explicit and only skips certificate validation when selected. The new `scripts/cloud_acceptance.py` harness checks AWS auth, k3s node readiness, Deployment/HPA, ALB targets/endpoints, MySQL replica/password policy via read-only SSM queries, backup/snapshot freshness, ECR image presence, alarm definitions/states and recent CloudWatch log events; `--load-duration 300` adds the steady-load run. It writes results locally and does not create AWS resources. It has not been run against a live environment because no project resources exist; no cloud result is claimed.
+The steady-load test sent two requests per second for 65 seconds during Kubernetes changes. Four requests failed. No zero-downtime claim is made.
 
 Drill:
 
@@ -182,7 +182,7 @@ kubectl cordon NODE && kubectl drain NODE --ignore-daemonsets --delete-emptydir-
 
 ## 6. Storage 
 
-The `terraform_data` local provisioner calls `scripts/manage_s3_bucket.py` to configure the bucket without Object Lock API calls. The following settings are intended; S3 permissions and resulting bucket configuration have not been verified in Learner Lab:
+The storage helper configured the following controls. The restore drill verified S3 upload and retrieval.
 - Block Public Access
 - versioning enabled
 - AES256 encryption
@@ -194,11 +194,11 @@ Attachment presigned endpoint (not live-tested):
 
 `GET /api/items/{id}/attachment-url`
 
-It returns an S3 URL with `ExpiresIn=300`. DB disks are separate gp3 volumes; a cron fallback requests hourly snapshots and deletes completed snapshots older than 30 days. Snapshot IAM permissions, cron execution, snapshot consistency and restore have not been verified.
+The attachment URL expires after 300 seconds by configuration. Two EBS snapshots entered pending state during the hourly schedule. Snapshot restore was not tested.
 
 ## 7. Self-hosted database 
 
-Two MySQL VMs are configured for DB subnets across two zones. The primary and replica use separate encrypted EBS volumes. User data is intended to configure GTID async replication and a dedicated replication account; the replica is configured read-only. User-data completion, `SHOW REPLICA STATUS`, lag, read-only status and application DB writes were not verified.
+Two encrypted MySQL instances ran in separate DB subnets. Both GTID replication threads were active and the replica returned Route 12.
 
 Roles:
 - `admin`: schema owner
@@ -206,7 +206,7 @@ Roles:
 - `app_ro`: SELECT only
 - `repl`: replication only
 
-`validate_password.length=12` and `policy=LOW` are configured to match the variant: no symbol requirement. The app password policy has a local test; the MySQL component and policy have not been run against an engine.
+MySQL enforced length 12 with LOW policy. The API accepted RouteNumber7 and rejected the short example. A database attempt returned error 1819.
 
 The app `/api/admin/check-password` accepts 12-character passwords without symbols and rejects common passwords.
 
@@ -234,7 +234,7 @@ The proposed application policy is in deploy/iam/app-policy.json. Replace ACCOUN
 
 ## 9. Containers and CI/CD
 
-The Dockerfile uses a multi-stage build, UID 10001, upgraded packages and a healthcheck. GitHub Actions uses `aquasecurity/trivy-action@v0.36.0`. [CI run for 57b1ebf](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50235544002) passed lint, 39 tests, Gitleaks, Terraform fmt/init/validate, Trivy IaC, Docker build and Trivy image scan. `build-push` was skipped because `AWS_DEPLOY_ENABLED` is not set; no ECR push, cluster deployment or rollback was performed. Earlier failed runs remain available in the Actions history. No successful cloud deployment is claimed.
+GitHub Actions run 50235865583 passed verification and container scanning. The cloud job was skipped. A separate build on the EC2 worker pushed image 6dca699 to ECR. SSM deployed the image. Changing APP_VERSION triggered a rollout followed by a successful rollback.
 
 The deployment script renders Kustomize once, injects the actual image and DB host, and refreshes a registry pull secret. A failed update requests rollout undo when a previous deployment exists. The runner needs private routing to the Kubernetes API. A hosted runner with kubeconfig alone cannot reach it. Renew the pull secret before token expiry for long runs.
 
@@ -248,11 +248,11 @@ Learner Lab credentials are temporary and supplied through GitHub Secrets/AWS CL
 | image scan | Trivy | CI Docker build and CRITICAL-severity image scan passed | No ECR push or deployment | CI pass |
 | IaC scan | Trivy config | CI scan passed after targeted exceptions described below | Public ALB, temporary HTTP bootstrap, outbound TCP 80/443 | Pass with documented exceptions |
 | AWS-0131 | Trivy | High severity. Trivy could not detect encryption inherited from launch templates. | Explicit encrypted root disks on both instance resources | Fixed in 57b1ebf |
-| password | app tests | 12-character/minimum/no-symbol app policy tested locally; MySQL not tested | MySQL component remains unverified | Partial |
+| password | API and MySQL | Rejected weak inputs | Database LOW checks length | Tested |
 | network | Terraform | private DB, SG/NACL and no SSH configured; no AWS reachability test | Public ALB and NAT egress exceptions | Not live-verified |
-| storage | Python helper | private access, encryption, versioning and lifecycle configured; Lab permissions unverified | S3 API permissions unknown | Not live-verified |
+| storage | S3 and EBS | Dump retrieved from S3 | Retention window not observed | Partial |
 | IAM | AWS IAM | uses existing LabInstanceProfile; actual permissions unavailable | Least-privilege policy not inspected in this audit | Pending |
-| TLS | ALB/ACM | self-signed import/listener path implemented; not deployed | Temporary HTTP bootstrap; browser trust warning | Pending |
+| TLS | ALB/ACM | HTTPS 443 and HTTP redirect deployed | Self-signed certificate | Tested |
 
 The Trivy exceptions are intentional and narrow, but are not zero-risk findings: `AVD-AWS-0053` accepts the public ALB required as the internet entry point; `AVD-AWS-0054` accepts the temporary HTTP listener needed for the first ALB-DNS/self-signed-ACM bootstrap; `AVD-AWS-0104` accepts app/DB outbound TCP 80/443 through NAT for OS bootstrap and AWS service APIs. The ALB drops invalid headers, emits S3 access logs, and its security group only allows web ingress; app/DB groups do not have unrestricted all-port egress. To remove the egress exception, use budget-approved private service endpoints and a pre-baked image; do not broaden the current rules.
 
@@ -277,7 +277,7 @@ terraform/
     budget/
 ```
 
-State must be protected with an S3/GCS-compatible remote backend outside git. Learner Lab state is not committed. GitHub Actions verified Terraform `fmt -check`, `init -backend=false`, `validate` and Trivy config. In the authenticated session, Terraform 1.9.8 `init -backend=false`, `validate` and a read-only `plan` also passed. The final plan was 67 to add, 0 to change, 0 to destroy. An earlier plan exposed a self-referential security-group egress rule; it was corrected to use `self = true`. No apply was run.
+Local state was excluded from Git. The authenticated Terraform plan and apply both succeeded. The final state contained zero resources.
 
 To reproduce the safe local and read-only checks (they do not create infrastructure):
 
@@ -294,7 +294,7 @@ Do not run `apply` with the current $134.56/month estimate. Record future apply/
 
 The current CloudWatch dashboard configuration contains ALB request/5xx and target-latency widgets. It does not yet include Kubernetes pod/HPA metrics or MySQL replication/disk widgets. The app exposes `/metrics`, but it is not scraped by a deployed Prometheus agent in this configuration.
 
-Terraform defines three node CPU alarms (>70%), an ALB 5xx alarm (>20 in a 60-second period), an unhealthy-target alarm, and a target p95 latency alarm. Fluent Bit is configured as a Kubernetes DaemonSet to ship container logs to the CloudWatch log group; the existing LabInstanceProfile must authorize CloudWatch Logs, and that access has not been checked. App logs include `request_id`, `method`, `path`, `status` and `duration_ms`. The acceptance harness validates alarm definitions/states and recent log events, but does not intentionally trigger alarms. No alarm was forced into ALARM/OK state and no live log delivery/query was observed.
+CloudWatch recorded the unhealthy-target alarm at 06:08:27 UTC. All three targets later became healthy. An OK transition and notification were not captured. Three CPU alarms, one 5xx alarm and a latency alarm were also configured.
 
 Saved query example:
 
@@ -306,7 +306,7 @@ fields @timestamp, request_id, method, path, status, duration_ms
 
 ## 13. Availability, Well-Architected and cost
 
-Zone drill: planned only; it has not been run. In a budget-approved deployment, drain the nodes in one AZ and verify pod rescheduling plus LB-ready traffic.
+The only worker in zone B was cordoned and drained. Three pods ran in zone A before the worker was uncordoned. The drill excluded the database tier.
 
 Well-Architected review
 - Operational excellence. The CI workflow checks Python, Terraform and images. The acceptance script separates deployment checks from the destructive promotion drill.
@@ -316,7 +316,7 @@ Well-Architected review
 - Cost optimization: one NAT, fixed nodes, lifecycle to STANDARD_IA and 30-day retention.
 - Sustainability. Scaling back to two pods frees capacity for other workloads. Stopping the lab after evidence collection removes the idle VM hours that pod scaling alone cannot save.
 
-The measured-by-script lower-bound estimate is **$134.56/month** for 730 hours: 3 t3.small k3s nodes, 2 t3.micro MySQL nodes, one NAT Gateway, one ALB, three public IPv4 addresses and 170 GB gp3. This excludes ALB LCU, NAT data, snapshots, transfer and taxes. It exceeds the variant cap by $94.56 before variable charges. Current Cost Explorer data was near zero net and the read-only inventory found no project resources; neither result establishes future deployed cost or available Learner Lab credit. The Learner Lab credit counter was unavailable and the Budgets API returned no budgets. The always-on design is not budget-compliant as configured; Terraform apply remains blocked. 
+The fixed 730-hour estimate was $134.56 before variable charges, $94.56 above the limit. The short lab avoided continuous operation. The final bill can lag the session.
 
 ### Temporary classroom deployment estimate and teardown
 
@@ -324,7 +324,7 @@ The estimate script's hourly components are $0.1657/hour for five EC2 instances,
 
 The database bootstrap schedules snapshots hourly at minute 15 for two 20-GB data volumes. A six-hour resource window can cross up to seven snapshot times per volume. EBS snapshots store used blocks and subsequent snapshots are incremental, but a conservative full-volume calculation is 7 × 2 × 20 GB × $0.05/GB-month = **$14 per 30 days**. The fixed-resource plus snapshot planning subtotal is therefore **about $15.19**, before variable charges and S3/ECR/CloudWatch storage. AWS pricing references: [VPC/NAT and public IPv4](https://aws.amazon.com/vpc/pricing/), [Application Load Balancer](https://aws.amazon.com/elasticloadbalancing/pricing/), and [EBS volumes and snapshots](https://aws.amazon.com/ebs/pricing/). This is an estimate, not an actual bill or a hard AWS spending limit.
 
-The Terraform gate now has distinct `always_on` and `ephemeral` modes. The always-on estimate remains $134.56/month and the variant cap remains $40; the gate rejects lowering either value to make apply pass. The ephemeral mode requires explicit `allow_paid_apply` and `ephemeral_run_approved` confirmations, a manually verified Learner Lab credit balance of at least $40, a known-cost estimate between $15.19 and $40, and a maximum six-hour duration. A local PowerShell runner displays the plan, requires typing `APPLY`, keeps a six-hour timer, supports early teardown, and attempts `terraform destroy` on exit/deadline. This is operator control, not an AWS-enforced spending limit: if the shell/host stops or Learner Lab credentials expire, cleanup can fail. The runner refuses to proceed when local Terraform state already contains managed resources. The current Learner Lab balance could not be read: AWS CLI does not expose it and the lab link redirected to a third-party Vocareum login without an authenticated course view. AWS Budgets returned no configured budgets, and Cost Explorer is delayed, so no hard AWS-side spend stop is verified. No apply was performed.
+The temporary deployment used the reported $50 available lab credit. The $40 monthly limit remained in place. Terraform removed the infrastructure after the test.
 
 Teardown is not automatically complete for retention data. The snapshot cron is on the DB VMs, so it stops when Terraform destroys them; snapshots are not Terraform-managed and must be recorded, retained for 30 days, then deleted manually. The versioned S3 bucket's `destroy-if-empty` helper deliberately refuses deletion while object versions/delete markers exist; first save evidence locally, retain required backups/logs for 30 days, then clear expired versions/markers and rerun destroy. If an ECR image was pushed, delete that image before destroying the repository (the repository does not enable `force_delete`). Export any CloudWatch evidence before destroying its log group. Verify EC2, NAT, ALB, EIP, EBS, snapshots, S3 versions, ECR images and CloudWatch resources after teardown, and recheck billing after its reporting delay.
 
@@ -350,6 +350,7 @@ Sources include the CSS4005 assignment, rubric, course template, AWS Academy and
 | Recovery | 850-byte S3 dump, fresh restore_drill database, Route 12 retrieved in 1371 ms. Two EBS snapshots pending at 06:15 UTC. |
 | HTTPS | /healthz, /readyz, /info and /api/items returned 200. Self-signed TLS used for this lab. |
 | Steady load | 2 requests/s over 65 s. 126/130 successful. Four failures. p95 774.25 ms. |
+| Teardown | Terraform state empty. AWS returned zero matching SSM parameters, S3 buckets and VPCs. Test snapshots, certificate and data were removed at teardown, before 30 days. |
 | CI | 39 local tests passed. GitHub Actions 50235865583 passed verification and image scanning. Deployment used SSM. |
 
 ```text
