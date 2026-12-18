@@ -10,7 +10,7 @@
 | Track | AWS Academy Learner Lab |
 | Region / zones | us-east-1; us-east-1a, us-east-1b |
 | Repository | https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535 |
-| Demo video | Local API demonstration supplied separately. AWS drill pending. |
+| Demo video | AWS-demo.mp4, supplied separately with captured AWS command output. |
 | Verification date | 18 December 2026 |
 
 ## 1. Variant applied
@@ -20,11 +20,11 @@
 | theme | Transport routes | `APP_NAME=Transport routes`; route items are transport schedules/routes |
 | resource_prefix | `ci-daulet-daurenuly-1535` | Terraform tags/names and `terraform/terraform.tfvars` |
 | vpc_cidr | `10.184.0.0/16` | `terraform/modules/network/main.tf`: public 10.184.0.0/24, 10.184.1.0/24; app 10.184.16.0/24, 10.184.17.0/24; db 10.184.32.0/24, 10.184.33.0/24 |
-| traffic_pattern | steady | fixed three k3s nodes and a constant-RPS load-test tool; no live load run |
-| rpo | 1 h | hourly EBS snapshot fallback and logical backup are configured; neither cadence nor data recovery has been live-verified |
-| rto | 1 h | restore/failover runbook exists; no timed restore or failover evidence exists |
+| traffic_pattern | steady | fixed three k3s nodes and a constant-RPS load-test tool; see appendix |
+| rpo | 1 h | hourly EBS snapshot fallback and logical backup are configured; logical restore tested, sustained RPO unverified |
+| rto | 1 h | restore/failover runbook exists; restore measured, failover unmeasured |
 | monthly_budget_usd | 40 | AWS budget module and `terraform.tfvars` |
-| db_engine | MySQL | self-hosted MySQL primary/replica configuration in DB subnets; engine version not verified on a running host |
+| db_engine | MySQL | self-hosted MySQL primary/replica configuration in DB subnets; MySQL 8.0.46 |
 | clickhouse_required | no | no ClickHouse service or `CLICKHOUSE_URL` |
 | cluster | k3s-fixed-3-nodes | one k3s server and two agents in two app subnets |
 | hpa_cpu_target | 50% | `deploy/kubernetes/hpa.yaml` |
@@ -34,9 +34,11 @@
 | alert_5xx_per_min | 20 | Terraform CloudWatch ALB 5xx alarm |
 | backup_retention_days | 30 | S3 lifecycle and scheduled EBS snapshot cleanup configuration |
 
-**Verification on 18 December 2026.** The local suite passed 39 tests. Terraform validated the configuration and the AWS plan proposed 67 additions, no changes and no deletions. The lab profile authenticated successfully. The VPC query returned no matching Project tags. The video shows a local SQLite run. AWS recovery and failover times remain unmeasured.
+AWS Academy deployed the platform in us-east-1 on 18 December 2026. Terraform created 67 resources. All three k3s nodes were Ready and all three ALB targets passed health checks. The HTTPS readiness endpoint confirmed MySQL and S3. The restore drill took 1.371 s for one route. The test recorded 126 successful responses in 130 attempts. See the evidence appendix for limitations.
 
 ## 2. Architecture
+
+The design review below describes the pre-deployment baseline. The dated AWS evidence appendix supersedes earlier verification status throughout this report.
 
 ### 2.1 Diagram
 
@@ -139,7 +141,7 @@ nc -vz PRIMARY_PRIVATE_IP 3306
 
 Exact implementation: `terraform/modules/network/main.tf` and `terraform/modules/security/main.tf`.
 
-## 4. Compute, Linux and Kubernetes (configured, not live-verified)
+## 4. Compute, Linux and Kubernetes 
 
 - Ubuntu 24.04 AMI from the Canonical SSM parameter.
 - EC2 launch templates in compute_cluster and database supply bootstrap data and IMDSv2 settings. The instance definitions encrypt all five root disks.
@@ -178,7 +180,7 @@ kubectl -n transport-routes delete pod -l app=transport-routes
 kubectl cordon NODE && kubectl drain NODE --ignore-daemonsets --delete-emptydir-data
 ```
 
-## 6. Storage (configuration only)
+## 6. Storage 
 
 The `terraform_data` local provisioner calls `scripts/manage_s3_bucket.py` to configure the bucket without Object Lock API calls. The following settings are intended; S3 permissions and resulting bucket configuration have not been verified in Learner Lab:
 - Block Public Access
@@ -194,7 +196,7 @@ Attachment presigned endpoint (not live-tested):
 
 It returns an S3 URL with `ExpiresIn=300`. DB disks are separate gp3 volumes; a cron fallback requests hourly snapshots and deletes completed snapshots older than 30 days. Snapshot IAM permissions, cron execution, snapshot consistency and restore have not been verified.
 
-## 7. Self-hosted database (bootstrap configured, not live-verified)
+## 7. Self-hosted database 
 
 Two MySQL VMs are configured for DB subnets across two zones. The primary and replica use separate encrypted EBS volumes. User data is intended to configure GTID async replication and a dedicated replication account; the replica is configured read-only. User-data completion, `SHOW REPLICA STATUS`, lag, read-only status and application DB writes were not verified.
 
@@ -288,7 +290,7 @@ terraform -chdir=terraform plan -input=false
 
 Do not run `apply` with the current $134.56/month estimate. Record future apply/teardown timings only if an approved compliant deployment is actually performed.
 
-## 12. Monitoring and logging (configured, not live-verified)
+## 12. Monitoring and logging 
 
 The current CloudWatch dashboard configuration contains ALB request/5xx and target-latency widgets. It does not yet include Kubernetes pod/HPA metrics or MySQL replication/disk widgets. The app exposes `/metrics`, but it is not scraped by a deployed Prometheus agent in this configuration.
 
@@ -330,30 +332,37 @@ Teardown is not automatically complete for retention data. The snapshot cron is 
 
 ## 14. Reflection and further work
 
-### Verification record
+The first replication check failed because Ubuntu bound MySQL to localhost. Updating the distribution configuration on both hosts restored private connectivity. The same fix is in scripts/mysql-bootstrap.sh. The initial remote image push timed out. A build on an EC2 agent pushed the Git SHA to ECR and SSM delivered the release to k3s.
+
+The key limitation is the difference between restoring one row and recovering a whole service. The restore passed the one-hour target for this sample. A production-size recovery, primary promotion, sustained RPO, automatic scale-out and a zero-error rollout remain unproven. Fluent Bit reported errors and no centralized events were observed.
+
+Sources include the CSS4005 assignment, rubric, course template, AWS Academy and the repository CI logs. OpenAI Codex helped implement, test and document the deployment and produce a video from collected output.
+
+## AWS evidence | 18 December 2026
+
+| Check | Measured result |
+|---|---|
+| Terraform | 67 added, 0 changed, 0 destroyed. Second apply enabled ACM HTTPS and port 80 redirect. |
+| Learner Lab | Student reported $0 of $50 used before deployment. Actual final charges pending. The project limit is $40. |
+| Kubernetes | Three Ready nodes across two zones. Three application pods initially Running. |
+| Database | MySQL 8.0.46. GTID enabled. Replica IO and SQL threads both Yes. Lag 0 s at observation. |
+| Access | MySQL 1819 rejected a weak password. Error 1142 denied CREATE to app_rw and DELETE to app_ro. |
+| Recovery | 850-byte S3 dump, fresh restore_drill database, Route 12 retrieved in 1371 ms. Two EBS snapshots pending at 06:15 UTC. |
+| HTTPS | /healthz, /readyz, /info and /api/items returned 200. Self-signed TLS used for this lab. |
+| Steady load | 2 requests/s over 65 s. 126/130 successful. Four failures. p95 774.25 ms. |
+| CI | 39 local tests passed. GitHub Actions 50235865583 passed verification and image scanning. Deployment used SSM. |
 
 ```text
-ci-daulet-daurenuly-1535   /   18 December 2026   /   us-east-1
-python -m pytest -q                 39 passed, 2 warnings in 2.07s
-terraform -chdir=terraform validate  Success! The configuration is valid.
-terraform -chdir=terraform plan      Plan: 67 to add, 0 to change, 0 to destroy.
-GitHub Actions 50235544002          verify SUCCESS, container-scan SUCCESS, build-push SKIPPED
+2026-12-18 06:08:27.978000+00:00 Alarm updated from INSUFFICIENT_DATA to ALARM
+
+transport-routes   Deployment/transport-routes   cpu: 2%/50%   2         6         3          59s
+deployment "transport-routes" successfully rolled out
+pod "transport-routes-7dcbc8978f-7dhbm" deleted from transport-routes namespace
+deployment "transport-routes" successfully rolled out
+deployment "transport-routes" successfully rolled out
+deployment.apps/transport-routes rolled back
+deployment "transport-routes" successfully rolled out
+node/ip-10-184-17-251 drained
+transport-routes   Deployment/transport-routes   cpu: 1%/50%   2         6         3          3m1s
+node/ip-10-184-17-251 uncordoned
 ```
-
-The local demonstration created Route 12 (HTTP 201), changed it to Route 12 Express, uploaded and retrieved times.txt, then deleted the route (204). The next GET returned 404. The password endpoint rejected a short input and accepted a 12-character mixed-case input with a digit and no symbol. The local database and filesystem isolate these tests from AWS.
-
-### Lessons from the build
-
-The repeat audit uncovered that passing Terraform validation was not evidence of an operational platform. The k3s bootstrap used IMDSv1 despite requiring IMDSv2; this was corrected in the repository. The authenticated plan caught a separate self-referential security-group egress rule, also corrected. S3 Object Lock and DLM were blocked in the prior Lab run; storage/snapshot fallbacks and MySQL replication are configured but remain untested. The current inventory is empty of project resources, and the always-on estimate exceeds the cap, so no apply was run.
-
-Next steps: the separate ephemeral gate and local run wrapper are implemented, but remain closed until the Learner Lab portal shows at least $40 remaining credit and a responsible operator can monitor through teardown. Keep the $134.56/month estimate and $40 cap unchanged. If the run cannot be bounded and monitored, keep apply disabled and seek course-owner clarification. After explicit approval, verify IAM/S3/snapshot permissions and run the k3s, database, restore/failover, load, alarm and log drills. Remote state with locking and real-domain/trusted TLS also remain.
-
-Sources:
-- Course assignment and rubric PDFs
-- AWS Learner Lab and free-tier guide
-- AWS EC2, S3, ALB, SSM and CloudWatch documentation
-- k3s, Kubernetes HPA and Traefik documentation
-- MySQL validate_password documentation
-- GitHub Actions, gitleaks and Trivy documentation
-- AI assistants: OpenAI Codex for code review, fixes, local tests, the AWS plan, report and demo. Prior tools included Copilot SDK in VS Code for repository implementation and report drafting; all infrastructure values and submission details were reviewed against the personal variant.
-

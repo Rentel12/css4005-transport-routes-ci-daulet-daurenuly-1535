@@ -15,7 +15,7 @@ def main() -> None:
         raise SystemExit("usage: import_self_signed_acm.py ALB_DNS_NAME AWS_REGION")
     hostname, region = sys.argv[1:]
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)])
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname.split(".")[0])])
     now = datetime.now(UTC)
     certificate = (
         x509.CertificateBuilder()

@@ -6,11 +6,11 @@ A route directory for transport schedules and timetable attachments. The FastAPI
 
 [Report](REPORT.pdf) · [Slides](PRESENTATION.pptx) · [Variant](terraform/terraform.tfvars) · [Recovery procedure](scripts/restore-and-failover-runbook.md)
 
-**Verification, 18 December 2026.** All 39 local tests passed. [GitHub Actions](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50235544002) passed verification and the image scan. The deployment job was disabled. The authenticated Terraform plan proposed 67 additions, zero changes and zero deletions. AWS deployment and recovery measurements remain outstanding. The always-on estimate of $134.56 per month exceeds the $40 cap. Keep paid provisioning disabled until the cost and credit checks in the deployment section are satisfied.
+AWS Academy deployed the platform in us-east-1 on 18 December 2026. Terraform created 67 resources. All three k3s nodes were Ready and all three ALB targets passed health checks. The HTTPS readiness endpoint confirmed MySQL and S3. The restore drill took 1.371 s for one route. The test recorded 126 successful responses in 130 attempts. See the evidence appendix for limitations.
 
 ## Architecture
 
-Planned topology (cloud deployment not currently verified):
+Topology tested in AWS Academy
 
 ```mermaid
 flowchart LR

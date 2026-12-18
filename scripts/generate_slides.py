@@ -116,6 +116,29 @@ slides = [
     ),
 ]
 
+slides[-2:] = [
+    (
+        "AWS deployment results",
+        [
+            "67 Terraform resources created",
+            "3 Ready k3s nodes across two zones",
+            "3 healthy HTTPS load balancer targets",
+            "MySQL and S3 readiness checks passed",
+            "126 successful responses in 130 attempts",
+        ],
+    ),
+    (
+        "Restoring Route 12",
+        [
+            "MySQL 8.0.46 with GTID replication",
+            "Replica lag measured at zero seconds",
+            "850-byte logical backup downloaded from S3",
+            "Fresh database restored in 1.371 seconds",
+            "Full failover and sustained RPO remain unverified",
+        ],
+    ),
+]
+
 for title, bullets in slides:
     slide = prs.slides.add_slide(prs.slide_layouts[5])
     title_shape = slide.shapes.title

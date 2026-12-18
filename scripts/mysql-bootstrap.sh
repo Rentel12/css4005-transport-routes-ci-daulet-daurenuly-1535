@@ -65,6 +65,7 @@ grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /var/lib/mysql ext4 defaults 0 2"
 mount /var/lib/mysql
 chown -R mysql:mysql /var/lib/mysql
 
+sed -i -E 's/^[[:space:]]*bind-address[[:space:]]*=.*/bind-address = 0.0.0.0/' /etc/mysql/mysql.conf.d/mysqld.cnf
 server_id=1
 if [ "$ROLE" = "replica" ]; then server_id=2; fi
 cat > /etc/mysql/mysql.conf.d/99-transport-routes.cnf <<MYSQL_CNF
