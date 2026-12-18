@@ -13,7 +13,7 @@ provider "aws" {
   default_tags {
     tags = {
       Project = var.resource_prefix
-      App     = "Transport routes"
+      App     = var.theme
       Owner   = "Daurenuly Daulet S23068962"
     }
   }

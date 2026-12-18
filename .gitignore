@@ -19,3 +19,7 @@ data/
 # keys
 *.pem
 *.key
+
+*.tfplan
+*.tfvars.json
+*.auto.tfvars

@@ -127,3 +127,74 @@ variable "tls_certificate_arn" {
   description = "Imported ACM certificate ARN; keep empty until an ACM certificate is available."
   default     = ""
 }
+
+variable "theme" {
+  type = string
+  validation {
+    condition     = var.theme == "Transport routes"
+    error_message = "The assigned theme must match the application and runbooks."
+  }
+}
+variable "traffic_pattern" {
+  type = string
+  validation {
+    condition     = var.traffic_pattern == "steady"
+    error_message = "The assigned traffic_pattern must match the application and runbooks."
+  }
+}
+variable "rpo_minutes" {
+  type = number
+  validation {
+    condition     = var.rpo_minutes == 60
+    error_message = "The assigned rpo_minutes must match the application and runbooks."
+  }
+}
+variable "rto_minutes" {
+  type = number
+  validation {
+    condition     = var.rto_minutes == 60
+    error_message = "The assigned rto_minutes must match the application and runbooks."
+  }
+}
+variable "db_engine" {
+  type = string
+  validation {
+    condition     = var.db_engine == "mysql"
+    error_message = "The assigned db_engine must match the application and runbooks."
+  }
+}
+variable "clickhouse_required" {
+  type = bool
+  validation {
+    condition     = var.clickhouse_required == false
+    error_message = "The assigned clickhouse_required must match the application and runbooks."
+  }
+}
+variable "cluster" {
+  type = string
+  validation {
+    condition     = var.cluster == "k3s-fixed-3-nodes"
+    error_message = "The assigned cluster must match the application and runbooks."
+  }
+}
+variable "hpa_cpu_target" {
+  type = number
+  validation {
+    condition     = var.hpa_cpu_target == 50
+    error_message = "The assigned hpa_cpu_target must match the application and runbooks."
+  }
+}
+variable "password_min_length" {
+  type = number
+  validation {
+    condition     = var.password_min_length == 12
+    error_message = "The assigned password_min_length must match the application and runbooks."
+  }
+}
+variable "password_require_symbol" {
+  type = bool
+  validation {
+    condition     = var.password_require_symbol == false
+    error_message = "The assigned password_require_symbol must match the application and runbooks."
+  }
+}

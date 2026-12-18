@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import subprocess
 
 import boto3
 import yaml
@@ -36,12 +37,40 @@ secret = {
 
 run_kubectl("apply", "-f", "deploy/kubernetes/namespace.yaml")
 run_kubectl("apply", "-f", "deploy/kubernetes/serviceaccount.yaml")
-config_path = "deploy/kubernetes/configmap.yaml"
-with open(config_path, encoding="utf-8") as file:
-    config = yaml.safe_load(file)
-config["data"]["DB_HOST"] = db_host
-run_kubectl("apply", "-f", "-", input_text=json.dumps(config))
-run_kubectl("apply", "-f", "-", input_text=json.dumps(secret))
-run_kubectl("apply", "-k", "deploy/kubernetes")
-run_kubectl("-n", "transport-routes", "set", "image", "deployment/transport-routes", f"app={image}")
-run_kubectl("-n", "transport-routes", "rollout", "status", "deployment/transport-routes", "--timeout=10m")
+
+registry = image.split("/")[0]
+token = boto3.client("ecr", region_name=region).get_authorization_token()["authorizationData"][0]
+if token["proxyEndpoint"] != "https://" + registry:
+    raise ValueError("Image must use the current account's ECR registry")
+auth = json.dumps({"auths": {registry: {"auth": token["authorizationToken"]}}})
+pull = {
+    "apiVersion": "v1",
+    "kind": "Secret",
+    "metadata": {"name": "ecr-pull", "namespace": "transport-routes"},
+    "type": "kubernetes.io/dockerconfigjson",
+    "data": {".dockerconfigjson": base64.b64encode(auth.encode()).decode()},
+}
+for item in (secret, pull):
+    run_kubectl("apply", "--server-side", "-f", "-", input_text=json.dumps(item))
+
+# Render once so neither the placeholder host nor image reaches the cluster.
+rendered = run_kubectl("kustomize", "deploy/kubernetes", capture_output=True).stdout
+objects = list(yaml.safe_load_all(rendered))
+for obj in objects:
+    if obj["kind"] == "ConfigMap" and obj["metadata"]["name"] == "transport-routes-config":
+        obj["data"]["DB_HOST"] = db_host
+    if obj["kind"] == "Deployment" and obj["metadata"]["name"] == "transport-routes":
+        pod = obj["spec"]["template"]["spec"]
+        pod["imagePullSecrets"] = [{"name": "ecr-pull"}]
+        next(container for container in pod["containers"] if container["name"] == "app")["image"] = image
+ns = ("-n", "transport-routes")
+target = "deployment/transport-routes"
+before = run_kubectl(*ns, "get", target, "--ignore-not-found", "-o", "name", capture_output=True).stdout.strip()
+run_kubectl("apply", "-f", "-", input_text=yaml.safe_dump_all(objects))
+try:
+    run_kubectl(*ns, "rollout", "status", target, "--timeout=10m")
+except subprocess.CalledProcessError:
+    if before:
+        run_kubectl(*ns, "rollout", "undo", target)
+        run_kubectl(*ns, "rollout", "status", target, "--timeout=5m")
+    raise

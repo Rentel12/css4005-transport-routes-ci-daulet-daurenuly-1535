@@ -10,7 +10,9 @@ RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get upgrade -y
-apt-get install -y mysql-server mysql-client awscli nvme-cli python3-boto3 cron rsync snapd unattended-upgrades
+apt-get install -y mysql-server mysql-client curl nvme-cli python3-boto3 cron rsync snapd unattended-upgrades
+if ! command -v aws >/dev/null; then snap install aws-cli --classic; fi
+export PATH=/snap/bin:$PATH
 if ! snap list amazon-ssm-agent >/dev/null 2>&1; then
   snap install amazon-ssm-agent --classic
 fi
@@ -53,13 +55,13 @@ fi
 mkdir -p /mnt/mysql-ebs /var/lib/mysql
 mount "$device" /mnt/mysql-ebs
 systemctl stop mysql
-if [ -z "$(ls -A /mnt/mysql-ebs)" ]; then
+if [ ! -d /mnt/mysql-ebs/mysql ]; then
   rsync -aHAX /var/lib/mysql/ /mnt/mysql-ebs/
 fi
 sync
 umount /mnt/mysql-ebs
 uuid="$(blkid -s UUID -o value "$device")"
-grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /var/lib/mysql ext4 defaults,nofail 0 2" >> /etc/fstab
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /var/lib/mysql ext4 defaults 0 2" >> /etc/fstab
 mount /var/lib/mysql
 chown -R mysql:mysql /var/lib/mysql
 
@@ -77,7 +79,7 @@ log_replica_updates=ON
 relay_log=/var/log/mysql/mysql-relay-bin
 MYSQL_CNF
 if [ "$ROLE" = "replica" ]; then
-  printf 'read_only=ON\nsuper_read_only=ON\n' >> /etc/mysql/mysql.conf.d/99-transport-routes.cnf
+  printf 'read_only=ON\n' >> /etc/mysql/mysql.conf.d/99-transport-routes.cnf
 fi
 systemctl start mysql
 systemctl enable mysql
@@ -99,6 +101,7 @@ REPL_PW="$(get_parameter replication)"
 
 if [ ! -f /root/.my.cnf ]; then
   mysql -uroot <<SQL
+SET SESSION sql_log_bin=0;
 ALTER USER 'root'@'localhost' IDENTIFIED BY '$ADMIN_PW';
 SQL
   umask 077
@@ -111,13 +114,22 @@ MYSQL_CNF
 fi
 
 if ! mysql -NBe "SELECT COUNT(*) FROM mysql.component WHERE component_urn='file://component_validate_password'" | grep -q '^1$'; then
-  mysql -e "INSTALL COMPONENT 'file://component_validate_password'"
+  mysql -e "SET SESSION sql_log_bin=0; INSTALL COMPONENT 'file://component_validate_password'"
 fi
 mysql -e "SET PERSIST validate_password.length=12; SET PERSIST validate_password.policy='LOW';"
 
 if [ "$ROLE" = "primary" ]; then
   mysql <<SQL
 CREATE DATABASE IF NOT EXISTS campus;
+CREATE TABLE IF NOT EXISTS campus.items (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  attachment_key VARCHAR(300),
+  attachment_name VARCHAR(200),
+  attachment_type VARCHAR(100)
+) ENGINE=InnoDB;
 CREATE USER IF NOT EXISTS 'admin'@'localhost' IDENTIFIED BY '$ADMIN_PW';
 CREATE USER IF NOT EXISTS 'app_rw'@'10.184.16.%' IDENTIFIED BY '$RW_PW';
 CREATE USER IF NOT EXISTS 'app_rw'@'10.184.17.%' IDENTIFIED BY '$RW_PW';
@@ -126,8 +138,8 @@ CREATE USER IF NOT EXISTS 'app_ro'@'10.184.17.%' IDENTIFIED BY '$RO_PW';
 CREATE USER IF NOT EXISTS 'repl'@'10.184.32.%' IDENTIFIED BY '$REPL_PW';
 CREATE USER IF NOT EXISTS 'repl'@'10.184.33.%' IDENTIFIED BY '$REPL_PW';
 GRANT ALL PRIVILEGES ON campus.* TO 'admin'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON campus.* TO 'app_rw'@'10.184.16.%';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON campus.* TO 'app_rw'@'10.184.17.%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON campus.* TO 'app_rw'@'10.184.16.%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON campus.* TO 'app_rw'@'10.184.17.%';
 GRANT SELECT ON campus.* TO 'app_ro'@'10.184.16.%';
 GRANT SELECT ON campus.* TO 'app_ro'@'10.184.17.%';
 GRANT REPLICATION SLAVE ON *.* TO 'repl'@'10.184.32.%';
@@ -159,10 +171,11 @@ else
     echo "Primary MySQL address was not published to SSM" >&2
     exit 1
   fi
-  mysql -e "CHANGE REPLICATION SOURCE TO SOURCE_HOST='$primary_ip', SOURCE_USER='repl', SOURCE_PASSWORD='$REPL_PW', SOURCE_AUTO_POSITION=1; START REPLICA;"
+  mysql -e "CHANGE REPLICATION SOURCE TO SOURCE_HOST='$primary_ip', SOURCE_USER='repl', SOURCE_PASSWORD='$REPL_PW', SOURCE_SSL=1, SOURCE_AUTO_POSITION=1; SET PERSIST super_read_only=ON; START REPLICA;"
 fi
 
 cat > /etc/cron.d/transport-routes-db <<CRON
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 RESOURCE_PREFIX=$PREFIX
 AWS_REGION=$REGION
 BUCKET=$PREFIX-data

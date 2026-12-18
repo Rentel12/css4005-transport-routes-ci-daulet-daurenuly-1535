@@ -64,7 +64,7 @@ module "cluster" {
   app_sg_id                 = module.security.app_sg_id
   lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
   azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
-  depends_on                = [terraform_data.budget_gate]
+  depends_on                = [terraform_data.budget_gate, module.network, module.security]
 }
 
 module "database" {
@@ -78,7 +78,7 @@ module "database" {
   lab_instance_profile_name = data.aws_iam_instance_profile.lab.name
   azs                       = slice(data.aws_availability_zones.available.names, 0, 2)
   backup_retention_days     = var.backup_retention_days
-  depends_on                = [terraform_data.budget_gate]
+  depends_on                = [terraform_data.budget_gate, module.network, module.security]
 }
 
 module "loadbalancer" {

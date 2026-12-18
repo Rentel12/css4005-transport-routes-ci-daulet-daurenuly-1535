@@ -9,5 +9,5 @@ WORKDIR="$(mktemp -d)"
 BACKUP="$WORKDIR/campus-$STAMP.sql.gz"
 trap 'rm -rf "$WORKDIR"' EXIT
 
-mysqldump --defaults-extra-file=/root/.my.cnf --single-transaction --routines campus | gzip > "$BACKUP"
+mysqldump --defaults-extra-file=/root/.my.cnf --set-gtid-purged=OFF --single-transaction --routines campus | gzip > "$BACKUP"
 aws s3 cp "$BACKUP" "s3://$BUCKET/logical/mysql/$STAMP.sql.gz" --region "$REGION"

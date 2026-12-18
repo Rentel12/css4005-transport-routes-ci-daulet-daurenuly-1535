@@ -1,0 +1,16 @@
+theme                   = "Transport routes"
+resource_prefix         = "ci-daulet-daurenuly-1535"
+vpc_cidr                = "10.184.0.0/16"
+traffic_pattern         = "steady"
+rpo_minutes             = 60
+rto_minutes             = 60
+monthly_budget_usd      = 40
+db_engine               = "mysql"
+clickhouse_required     = false
+cluster                 = "k3s-fixed-3-nodes"
+hpa_cpu_target          = 50
+password_min_length     = 12
+password_require_symbol = false
+alert_cpu_pct           = 70
+alert_5xx_per_min       = 20
+backup_retention_days   = 30

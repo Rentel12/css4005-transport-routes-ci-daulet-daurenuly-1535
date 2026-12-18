@@ -34,12 +34,12 @@ def test_home_and_info_show_owner(client):
 
 
 def test_items_crud(client):
-    r = client.post("/api/items", json={"title": "Lab 1", "description": "docker"})
+    r = client.post("/api/items", json={"title": "Route 12", "description": "Station to University"})
     assert r.status_code == 201
     item_id = r.json()["id"]
-    assert client.get(f"/api/items/{item_id}").json()["title"] == "Lab 1"
-    r = client.put(f"/api/items/{item_id}", json={"title": "Lab 1 v2"})
-    assert r.json()["title"] == "Lab 1 v2"
+    assert client.get(f"/api/items/{item_id}").json()["title"] == "Route 12"
+    r = client.put(f"/api/items/{item_id}", json={"title": "Route 12 Express"})
+    assert r.json()["title"] == "Route 12 Express"
     assert len(client.get("/api/items").json()) == 1
     assert client.delete(f"/api/items/{item_id}").status_code == 204
     assert client.get(f"/api/items/{item_id}").status_code == 404

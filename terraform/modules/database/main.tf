@@ -91,16 +91,14 @@ locals {
   snapshot_script = file("${path.root}/../scripts/snapshot_db_volume.py")
 }
 
-resource "aws_instance" "mysql" {
-  count                       = 2
-  ami                         = var.ami_id
-  instance_type               = var.instance_type
-  subnet_id                   = var.subnet_ids[count.index]
-  vpc_security_group_ids      = [var.db_sg_id]
-  iam_instance_profile        = var.lab_instance_profile_name
-  associate_public_ip_address = false
-  ebs_optimized               = true
-  user_data                   = <<-EOF
+resource "aws_launch_template" "mysql" {
+  count         = 2
+  name_prefix   = "${var.resource_prefix}-mysql-${count.index}-"
+  image_id      = var.ami_id
+  instance_type = var.instance_type
+  ebs_optimized = "true"
+  iam_instance_profile { name = var.lab_instance_profile_name }
+  user_data = base64encode(replace(<<-EOF
     #!/bin/bash
     export RESOURCE_PREFIX="${var.resource_prefix}"
     export AWS_REGION="${var.aws_region}"
@@ -117,15 +115,32 @@ resource "aws_instance" "mysql" {
     chmod 700 /usr/local/sbin/transport-routes-logical-backup /usr/local/sbin/transport-routes-snapshot
     ${local.mysql_bootstrap}
   EOF
+  , "\r\n", "\n"))
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
   }
-  root_block_device {
-    volume_type           = "gp3"
-    volume_size           = 20
-    encrypted             = true
-    delete_on_termination = true
+  block_device_mappings {
+    device_name = "/dev/sda1"
+    ebs {
+      encrypted             = "true"
+      delete_on_termination = "true"
+      volume_type           = "gp3"
+      volume_size           = 20
+    }
+  }
+}
+
+resource "aws_instance" "mysql" {
+  count                       = 2
+  depends_on                  = [aws_ssm_parameter.mysql_admin, aws_ssm_parameter.mysql_rw, aws_ssm_parameter.mysql_ro, aws_ssm_parameter.mysql_repl, aws_ssm_parameter.secret_key]
+  subnet_id                   = var.subnet_ids[count.index]
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [var.db_sg_id]
+  launch_template {
+    id      = aws_launch_template.mysql[count.index].id
+    version = aws_launch_template.mysql[count.index].latest_version
   }
   tags = { Name = "${var.resource_prefix}-mysql-${count.index == 0 ? "primary" : "replica"}-${count.index + 1}", Role = "mysql" }
 }

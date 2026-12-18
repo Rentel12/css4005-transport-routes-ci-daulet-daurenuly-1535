@@ -19,7 +19,7 @@ resource "aws_security_group" "lb" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  egress = []
+
 }
 
 # Outbound NAT access is limited to HTTP/HTTPS for package/bootstrap downloads and AWS APIs.
@@ -28,8 +28,8 @@ resource "aws_security_group" "app" {
   name   = "${var.resource_prefix}-app-sg"
   vpc_id = var.vpc_id
   ingress {
-    from_port       = 30000
-    to_port         = 32767
+    from_port       = 30080
+    to_port         = 30080
     protocol        = "tcp"
     security_groups = [aws_security_group.lb.id]
   }

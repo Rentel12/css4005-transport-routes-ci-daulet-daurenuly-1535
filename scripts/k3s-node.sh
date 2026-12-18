@@ -7,7 +7,9 @@ export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
 apt-get upgrade -y
-apt-get install -y curl awscli snapd unattended-upgrades
+apt-get install -y curl snapd unattended-upgrades
+if ! command -v aws >/dev/null; then snap install aws-cli --classic; fi
+export PATH=/snap/bin:$PATH
 if ! snap list amazon-ssm-agent >/dev/null 2>&1; then
   snap install amazon-ssm-agent --classic
 fi

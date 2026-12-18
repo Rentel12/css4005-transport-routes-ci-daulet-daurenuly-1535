@@ -127,6 +127,16 @@ resource "aws_network_acl" "db" {
     from_port  = 3306
     to_port    = 3306
   }
+  # Stateless return traffic for NAT, SSM and replication. MySQL stays
+  # outside this range and is restricted to the four subnets above.
+  ingress {
+    protocol   = "tcp"
+    rule_no    = 140
+    action     = "allow"
+    cidr_block = "0.0.0.0/0"
+    from_port  = 32768
+    to_port    = 65535
+  }
   egress {
     protocol   = "-1"
     rule_no    = 100
