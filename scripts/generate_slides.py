@@ -78,8 +78,8 @@ slides = [
             "lint + tests",
             "gitleaks",
             "Terraform fmt/validate",
-            "Run #9: tests/Gitleaks passed; fmt fixed locally",
-            "Run #10: pending CI verification",
+            "Terraform formatting and validation passed",
+            "CI builds and scans the application image",
             "immutable SHA image",
             "deployment opt-in; not run",
             "alarms/log shipping configured, not tested",
@@ -88,9 +88,9 @@ slides = [
     (
         "Audit status and cost",
         [
-            "Focused tests: 27 passed",
+            "39 local tests passed",
             "AWS CLI verified; no project resources found",
-            "Plan: 62 to add; no apply",
+            "Plan: 67 additions, no resources created",
             "4h baseline ~$0.74; 6h + snapshots ~$15.19*",
             "Always-on: $134.56/month vs $40 cap",
             "Ephemeral gate: requires $40 credit check; max 6h",

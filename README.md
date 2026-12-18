@@ -1,24 +1,12 @@
 # Transport routes
 
-Public repository: https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535
+[![CI](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/workflows/ci.yml/badge.svg)](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/workflows/ci.yml)
 
-CSS4005 cloud infrastructure final project for Daurenuly Daulet (`S23068962`).
+A route directory for transport schedules and timetable attachments. The FastAPI service runs locally with Compose. Terraform defines a two-zone AWS Academy deployment with three fixed k3s nodes, a MySQL primary and replica, and private S3 storage.
 
-- Resource prefix: `ci-daulet-daurenuly-1535`
-- Track: AWS, prepared for AWS Academy Learner Lab
-- Region: `us-east-1`
-- VPC CIDR: `10.184.0.0/16`
-- Database: self-hosted MySQL primary + replica
-- Kubernetes: fixed 3-node k3s cluster across two zones
-- HPA CPU target: 50%
-- Budget: USD 40/month
-- ClickHouse: not required
+[Report](REPORT.pdf) · [Slides](PRESENTATION.pptx) · [Variant](terraform/terraform.tfvars) · [Recovery procedure](scripts/restore-and-failover-runbook.md)
 
-## Audit status
-
-This repository contains the intended infrastructure and operational runbooks; it is not evidence of a current running AWS environment. The earlier audit passed 23 tests. Current focused checks passed 27 tests, Ruff check/format, Terraform 1.9.8 `fmt`, `init -backend=false`, `validate`, and read-only plans for both deployment modes (62 to add, 0 to change, 0 to destroy). On 2026-12-18, AWS CLI authentication succeeded in `us-east-1`; current read-only inventory found no prefix-matched project EC2, NAT, ALB, EBS volumes/snapshots, S3, ECR, or CloudWatch log groups; no apply was run. Latest Actions run #9 passed Python tests and Gitleaks but failed `terraform fmt`; `main.tf` was formatted and validated locally. A new CI run will verify the corrected commit.
-
-The lower-bound always-on estimate is USD 134.56/month, above the fixed USD 40 variant cap. A four-hour temporary run models at about $0.74 for fixed resources, or about $15.19 including a six-hour window and a conservative 30-day snapshot allowance, before variable charges. Cost Explorer returned near-zero amounts for the current period and the Budgets API returned no budgets. The Learner Lab portal balance could not be read, so actual spend under $40 is not guaranteed. The separate `ephemeral` Terraform mode preserves the $134.56/month estimate, requires the full $40 cap to be available as manually verified credit, and rejects windows over six hours. `scripts/run_ephemeral_demo.ps1` adds an operator-held timer and teardown attempt; neither is an AWS-enforced spend stop, and the runner must remain open with valid credentials through destroy. RPO/RTO, k3s, ALB, HPA, database replication/restore, HTTPS, alarms and centralized logs are targets/configuration, not live-tested results.
+**Verification, 18 December 2026.** All 39 local tests passed. [GitHub Actions](https://github.com/Rentel12/css4005-transport-routes-ci-daulet-daurenuly-1535/actions/runs/50235544002) passed verification and the image scan. The deployment job was disabled. The authenticated Terraform plan proposed 67 additions, zero changes and zero deletions. AWS deployment and recovery measurements remain outstanding. The always-on estimate of $134.56 per month exceeds the $40 cap. Keep paid provisioning disabled until the cost and credit checks in the deployment section are satisfied.
 
 ## Architecture
 
@@ -33,14 +21,14 @@ flowchart LR
   K3S --> S3[(S3 data bucket)]
   K3S --> SSM[SSM SecureString]
   GH[GitHub Actions] --> ECR[ECR immutable image]
-  GH --> K3S
-  CW[CloudWatch] --> ALB
-  CW --> K3S
+  GH -. private runner .-> K3S
+  ALB --> CW[CloudWatch]
+  K3S --> CW
 ```
 
 ## Repository layout
 
-- `app/`: FastAPI application, MySQL support, S3/S3 presigned URLs and password checker
+- `app/`: FastAPI application, MySQL support, S3 presigned URLs and password checker
 - `terraform/`: AWS networking, compute, database, storage, security, LB and monitoring modules
 - `deploy/kubernetes/`: Deployment, probes, topology spread, HPA, Service and Ingress
 - `deploy/local/`: local Prometheus/Grafana
@@ -99,7 +87,7 @@ Keep the wrapper running, monitor the Learner Lab spend panel, press `D` to dest
 - EBS disks are encrypted; snapshot retention is 30 days
 - DB logical backups are uploaded to S3 on a schedule
 - RPO target: 1 hour; RTO target: 1 hour; neither has been measured in a live restore/failover drill
-- GitHub Actions run #7 passed verify and Docker build/Trivy image scan; ECR push/deploy was intentionally skipped. Run #9's format failure is fixed locally; CI for the next commit is pending
+- See the CI badge for live results. Deployment requires explicit configuration and a runner with private access to the cluster API.
 - `python scripts/cloud_acceptance.py` runs read-only post-deployment checks for AWS auth, k3s, Deployment/HPA, ALB, MySQL replication/password policy, S3 backup RPO, snapshots, ECR, alarms and centralized logs; `--load-duration 300` adds the steady-load evidence run
 - `python scripts/cloud_acceptance.py --url-scheme https --allow-self-signed --load-duration 300 --load-rps 2` also checks the explicitly self-signed HTTPS listener and produces steady-load evidence
 - Restore and failover are intentionally separate recovery drills because they alter data/writer state; follow `scripts/restore-and-failover-runbook.md` only after explicit approval
