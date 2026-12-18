@@ -121,15 +121,6 @@ resource "aws_launch_template" "mysql" {
     http_tokens                 = "required"
     http_put_response_hop_limit = 1
   }
-  block_device_mappings {
-    device_name = "/dev/sda1"
-    ebs {
-      encrypted             = "true"
-      delete_on_termination = "true"
-      volume_type           = "gp3"
-      volume_size           = 20
-    }
-  }
 }
 
 resource "aws_instance" "mysql" {
@@ -138,6 +129,12 @@ resource "aws_instance" "mysql" {
   subnet_id                   = var.subnet_ids[count.index]
   associate_public_ip_address = false
   vpc_security_group_ids      = [var.db_sg_id]
+  root_block_device {
+    volume_type           = "gp3"
+    volume_size           = 20
+    encrypted             = true
+    delete_on_termination = true
+  }
   launch_template {
     id      = aws_launch_template.mysql[count.index].id
     version = aws_launch_template.mysql[count.index].latest_version
